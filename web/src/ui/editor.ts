@@ -54,7 +54,7 @@ export function modelEditor(existing: ModelDefinition | null, onCancel: () => vo
 
   const renalMetric = field("Renal function used", select(Object.entries(RENAL_FORMULAS), existing?.renal_metric ?? "cg_tbw"));
   const clearance = field("Clearance formula (L/h)", area(existing?.clearance_expr, 2), {
-    hint: "Operators: + - * / ^ ( ). Use renal_value for the renal function (mL/min). Also available: tbw, ibw, ajbw, lbw, bmi, bsa.",
+    hint: "Operators: + - * / ^ ( ). Use renal_value for the renal function (mL/min). Also available: weight (kg), height (cm), age, bsa, bmi, ibw, ajbw, lbw.",
   });
   const variabilityUnit = select([["cv", "% (CV)"], ["sd", "SD (log scale)"]], variability?.unit ?? "cv");
   variabilityUnit.setAttribute("aria-label", "Type of variability");

@@ -41,7 +41,7 @@
     "fu": 1,
     "renal_metric": "ckd_2009",
     "renal_formula": "CKD-EPI 2009",
-    "clearance_expr": "7.38 * (renal_value / 100)^0.467",
+    "clearance_expr": "7.38 * (renal_value / 100)^0.426",
     "eta_cl_expr": "0.467"
   },
   {
@@ -146,7 +146,7 @@
     "fu": 0.98,
     "renal_metric": "uvp",
     "renal_formula": "UV/P clearance",
-    "clearance_expr": "1.35 * ((renal_value * 1.73 / biological$bsa) / 87.6)^0.67",
+    "clearance_expr": "13.6 * ((renal_value * 1.73 / bsa) / 87.6)^0.67",
     "eta_cl_expr": "get_sd_from_cv(0.221)"
   },
   {

@@ -22,7 +22,7 @@ export interface Patient {
 const RENAL_METRICS = [
   "cg_tbw", "cg_ajbw", "cg_ibw", "cg_lbw", "mdrd", "ckd_2009", "ckd_2021", "schwartz", "uvp", "ekfc",
 ] as const;
-const BODY_METRICS = ["tbw", "lbw", "ajbw", "ibw", "bmi", "bsa"] as const;
+const BODY_METRICS = ["age", "height", "weight", "tbw", "lbw", "ajbw", "ibw", "bmi", "bsa"] as const;
 
 export type RenalMetric = (typeof RENAL_METRICS)[number];
 /** Covariates available to the registry expressions; the names match the R version. */
@@ -101,6 +101,9 @@ export function deriveBiological(patient: Patient): Biological {
   const cg = (weight: number) => round(cockcroftGault(sex, age, weight, creatinineUmol), 1);
 
   return {
+    age,
+    height,
+    weight: tbw,
     tbw,
     lbw,
     ajbw,

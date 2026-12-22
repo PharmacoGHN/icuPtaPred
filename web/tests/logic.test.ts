@@ -50,9 +50,9 @@ describe("expressions", () => {
     expect(evaluateExpression("2^3^2", {})).toBe(512);
     expect(evaluateExpression("2^-1", {})).toBe(0.5);
     expect(evaluateExpression("8 / 2 / 2 - 1 - 1", {})).toBe(0);
-    expect(evaluateExpression("1.5e1 * (a + biological$b)", { a: 1, b: 2 })).toBe(45);
+    expect(evaluateExpression("1.5e1 * (a + b)", { a: 1, b: 2 })).toBe(45);
   });
-  it.each(["", "1 +", "2 3", "(1", "unknown * 2", "1.2.3", "system(1)", "constructor", "a <- 1"])(
+  it.each(["", "1 +", "2 3", "(1", "unknown * 2", "1.2.3", "system(1)", "constructor", "a <- 1", "biological$a"])(
     "rejects %j", (source) => expect(() => evaluateExpression(source, { a: 1 })).toThrow("Invalid model expression"),
   );
 });

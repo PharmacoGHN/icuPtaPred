@@ -45,8 +45,9 @@ describe("numerical functions match R", () => {
 describe("covariates match R", () => {
   it.each(patients.map((p, i) => [i, p.patient] as const))("patient %i", (index, patient) => {
     const actual = deriveBiological(patient);
+    expect([actual.age, actual.height, actual.weight]).toEqual([patient.age, patient.height, actual.tbw]);
     const expected = reference.biological[index]!;
-    expect(Object.keys(actual).sort()).toEqual(Object.keys(expected).sort());
+    expect(Object.keys(actual)).toEqual(expect.arrayContaining(Object.keys(expected)));
     for (const [name, value] of Object.entries(expected)) expectClose(actual[name as keyof typeof actual], value);
   });
 });

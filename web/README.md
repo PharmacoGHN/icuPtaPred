@@ -26,6 +26,7 @@ Node.js 22.18 or later is required.
 
 Run `npm run models`. The Model library opens with **Add a model** and **Edit** buttons. The editor checks the formula, shows the clearance it gives next to the published formula, and saves the files. Then review the change in Git, run `npm test` and publish a new build.
 
+- In a clearance formula, write the covariates by name, for example `1.35 * ((renal_value * 1.73 / bsa) / 87.6)^0.67`. Available: `renal_value` (renal function used by the model, mL/min), `weight` (kg), `height` (cm), `age` (years), `bsa` (m²), `bmi`, `ibw`, `ajbw` and `lbw` (kg).
 - The editor only exists on your computer. The published site is static, so visitors cannot change anything.
 - While the R app exists, the same change is written to `app/models/`.
 - For a new drug, also run `npm run update-eucast`.

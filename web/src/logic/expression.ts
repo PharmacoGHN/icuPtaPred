@@ -11,12 +11,12 @@ const FUNCTIONS: Record<string, (x: number) => number> = {
 /**
  * Evaluate an arithmetic expression from the model registry, e.g.
  * "13.7 * (renal_value/111.7)^0.725". Supports + - * / ^, parentheses, the
- * functions above and named variables, optionally written `biological$name`.
+ * functions above and covariates by name, e.g. bsa or weight.
  * Precedence follows R. Anything else throws, so a typo cannot silently
  * produce a clearance.
  */
 export function evaluateExpression(source: string, variables: Record<string, number>): number {
-  const tokens = source.match(/\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|[A-Za-z_][\w$]*|\S/g) ?? [];
+  const tokens = source.match(/\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|[A-Za-z_]\w*|\S/g) ?? [];
   let position = 0;
 
   const fail = (): never => {
@@ -75,10 +75,9 @@ export function evaluateExpression(source: string, variables: Record<string, num
       expect(")");
       return value;
     }
-    const name = token.replace(/^biological\$/, "");
-    if (Object.hasOwn(variables, name)) {
+    if (Object.hasOwn(variables, token)) {
       position++;
-      return variables[name]!;
+      return variables[token]!;
     }
     return fail();
   };

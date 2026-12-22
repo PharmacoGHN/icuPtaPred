@@ -43,6 +43,9 @@ calc_biological <- function(sex, age, weight, height, creatinine, weight_unit, c
   ekfc <- renal_function(sex, age, tbw, height, creatinine, formula = "EKFC", creat_unit = creat_unit)
 
   list(
+    age = age,
+    height = height,
+    weight = weight_kg,
     tbw = tbw,
     lbw = lbw,
     ajbw = ajbw,
