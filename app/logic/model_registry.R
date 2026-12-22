@@ -778,7 +778,6 @@ evaluate_model_expression <- function(expr, biological, renal_value = NA_real_) 
     c(
       as.list(biological),
       list(
-        biological = biological,
         renal_value = renal_value,
         get_cv_from_sd = get_cv_from_sd,
         get_sd_from_cv = get_sd_from_cv
