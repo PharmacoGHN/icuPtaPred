@@ -17,7 +17,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 
 const icons = import.meta.glob<string>(
   [
-    "/node_modules/@fortawesome/fontawesome-free/svgs/solid/{triangle-exclamation,flask,arrow-right,pen,plus,arrow-down}.svg",
+    "/node_modules/@fortawesome/fontawesome-free/svgs/solid/{triangle-exclamation,flask,arrow-right,pen,plus,arrow-down,arrow-up,bars}.svg",
     "/node_modules/@fortawesome/fontawesome-free/svgs/brands/orcid.svg",
   ],
   { eager: true, query: "?raw", import: "default" },

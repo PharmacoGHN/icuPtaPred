@@ -1,5 +1,5 @@
 import changelog from "../data/changelog.html?raw";
-import { externalLink, h, icon, tabs } from "./dom.ts";
+import { externalLink, h, icon } from "./dom.ts";
 
 const step = (title: string, copy: string) => h("li", {}, h("h3", {}, title), h("p", {}, copy));
 
@@ -9,7 +9,10 @@ function author(name: string, orcid?: string): HTMLElement {
   return h("span", { class: "author" }, h("strong", {}, name), link);
 }
 
-const overview = () => h("div", { class: "prose" },
+const page = (title: string, ...content: HTMLElement[]) =>
+  h("article", { class: "panel prose" }, h("h2", {}, title), ...content);
+
+export const overviewPage = () => page("Overview",
   h("div", { class: "disclaimer" },
     h("p", {}, "This application is intended for dosing support and discussion. It helps frame expected exposure, but it does not replace bedside judgement, local microbiology, stewardship review, or therapeutic drug monitoring."),
     h("p", {}, "Use the model library when you want to confirm whether the population, renal descriptor, and clinical setting behind a result are appropriate for the patient in front of you."),
@@ -29,7 +32,7 @@ const overview = () => h("div", { class: "prose" },
     author("Sylvain Goutelle", "0000-0002-1853-2932")),
   h("p", {}, "License: AGPL-3"));
 
-const workflow = () => h("div", { class: "prose" },
+export const howToUsePage = () => page("How to use",
   h("ol", {},
     step("Describe the regimen", "Select the antibiotic and the daily dose. Add a pathogen to use its EUCAST MIC distribution instead of a standard MIC range."),
     step("Describe the patient", "Enter sex, age, height, weight and serum creatinine. Urine values are only asked for when the model needs a measured clearance. You can also enter the renal function yourself."),
@@ -44,12 +47,8 @@ const workflow = () => h("div", { class: "prose" },
     h("dt", {}, "Exposure by MIC"), h("dd", {}, "Css/MIC for each MIC. The shaded area covers 95% of patients, and the dashed lines mark one and four times the MIC."),
     h("dt", {}, "Neighbouring doses"), h("dd", {}, "The same curve for the doses one and two steps away.")));
 
-export function documentationPage(): HTMLElement {
+export function changelogPage(): HTMLElement {
   const history = h("div", { class: "prose" });
   history.innerHTML = changelog; // Our own file, bundled at build time.
-  return h("div", { class: "panel" }, tabs("Documentation", [
-    { label: "Overview", content: overview() },
-    { label: "How to use", content: workflow() },
-    { label: "Changelog", content: history },
-  ]));
+  return page("Changelog", history);
 }

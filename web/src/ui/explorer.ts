@@ -85,14 +85,15 @@ export function createExplorer(loadEucast: () => Promise<EucastData>): Explorer 
   });
   const additional = field("Extra concentration to plot", numberInput({ min: 0 }), { unit: "mg/L" });
   const optionsSummary = h("summary");
-  const options = h("details", { class: "options" }, optionsSummary,
+  const options = h("details", { class: "options panel" }, optionsSummary,
     model.element, freeFraction.element, percentile.element, additional.element);
 
   // ---- Results ------------------------------------------------------------
-  const pending = h("div", { class: "pending" });
+  const pending = h("div", { class: "pending panel" });
   const results = h("div", { class: "results-content" });
   const heading = h("header", { class: "results-header" });
   const stats = h("dl", { class: "stats" });
+  const basis = h("div", { class: "basis" });
   const doseTable = h("div", { class: "table-scroll" });
   const chart = (label: string) => h("div", { class: "chart", role: "group", "aria-label": label });
   const intervalChart = chart("Css/MIC ratio by MIC with the range covering 95% of patients");
@@ -101,10 +102,14 @@ export function createExplorer(loadEucast: () => Promise<EucastData>): Explorer 
   const cfrEmpty = h("p", { class: "note" }, "Select a pathogen to see the cumulative fraction of response (CFR).");
   const intervalNote = h("p", { class: "note" });
   const micTable = h("div", { class: "table-scroll" });
-  const jumpLink = h("a", { class: "jump", href: "#results", onClick: (event) => {
-    event.preventDefault(); // The URL hash is used for navigation.
-    resultsPanel.scrollIntoView({ behavior: "smooth" });
+  // Narrow screens only: a bar fixed at the bottom, to go from the form to the results and back.
+  const jumpBar = h("button", { type: "button", class: "jump", onClick: () => {
+    (showsResults ? form : resultsPanel).scrollIntoView({ behavior: "smooth" });
   } });
+  let showsResults = false;
+  let keyFigures = "";
+  const renderJumpBar = () => jumpBar.replaceChildren(
+    h("span", {}, showsResults ? "Back to the inputs" : keyFigures), icon(showsResults ? "arrow-up" : "arrow-down"));
 
   let result: Result | null = null;
   let visibleTab = 0;
@@ -114,8 +119,11 @@ export function createExplorer(loadEucast: () => Promise<EucastData>): Explorer 
     { label: "CFR by dose", content: h("div", {}, cfrEmpty, cfrChart) },
     { label: "Probability table", content: micTable },
   ], (index) => { visibleTab = index; drawVisible(); });
-  results.append(heading, stats, doseTable, views);
-  const resultsPanel = h("section", { class: "results panel", id: "results", "aria-label": "Results" }, pending, results);
+  results.append(
+    h("div", { class: "panel" }, heading, views),
+    h("div", { class: "panel" }, h("h3", {}, "Summary"), stats, basis),
+    h("div", { class: "panel" }, doseTable));
+  const resultsPanel = h("section", { class: "results", "aria-label": "Results" }, pending, results);
 
   // ---- Reading the form ---------------------------------------------------
   const currentModel = (): ModelDefinition | null =>
@@ -195,12 +203,13 @@ export function createExplorer(loadEucast: () => Promise<EucastData>): Explorer 
       `Total ${formatNumber(biological.tbw, 4)} kg`, `ideal ${biological.ibw} kg`, `adjusted ${biological.ajbw} kg`,
       `lean ${biological.lbw} kg`, `BMI ${biological.bmi} kg/m²`, `BSA ${biological.bsa} m²`,
     ];
+    basis.replaceChildren(
+      h("p", {}, facts.join(" · ")),
+      h("details", {}, h("summary", {}, "Body weights used"), h("p", {}, body.join(", "))));
     heading.replaceChildren(
       h("h2", {}, `${definition.drug} ${formatNumber(assessment.selected.dose)} g/day`),
       h("p", {}, "Model: ",
-        h("a", { href: `#/models/${encodeURIComponent(definition.drug)}/${encodeURIComponent(definition.model)}` }, modelName(definition)),
-        ` · ${facts.join(" · ")}`),
-      h("details", { class: "weights" }, h("summary", {}, "Body weights used"), h("p", {}, body.join(", "))),
+        h("a", { href: `#/models/${encodeURIComponent(definition.drug)}/${encodeURIComponent(definition.model)}` }, modelName(definition))),
       ...(definition.is_not_available ? [caution("Use this model with caution", cautionText(definition))] : []),
       ...(assessment.selected.dose > definition.max_dose
         ? [caution("Unusually high dose", `The highest daily dose set for this model is ${formatNumber(definition.max_dose)} g.`)] : []),
@@ -253,7 +262,7 @@ export function createExplorer(loadEucast: () => Promise<EucastData>): Explorer 
   function drawVisible(): void {
     if (!result) return;
     const { assessment, definition, mic, percentile: p } = result;
-    const input = { assessment, percentile: p, ecoff: mic && ecoffValue(mic), additionalConcentration: result.additional };
+    const input = { assessment, percentile: p, ecoff: mic && ecoffValue(mic), additionalConcentration: result.additional, width: views.clientWidth };
     let job: [HTMLElement, Figure] | null = null;
     if (visibleTab === 0) job = [intervalChart, exposureFigure("interval", input)];
     if (visibleTab === 1) job = [dosesChart, exposureFigure("doses", input)];
@@ -277,23 +286,25 @@ export function createExplorer(loadEucast: () => Promise<EucastData>): Explorer 
     intervalNote.replaceChildren(`The green line is the ${curve} percentile: ${formatNumber((1 - next.percentile) * 100)}% of patients are expected to be above it.`,
       ...(mic ? [` ECOFF: ${/\d/.test(mic.ecoff) ? `${mic.ecoff} mg/L` : "not defined"}${mic.ecoff_ci ? ` (confidence interval ${mic.ecoff_ci})` : ""}.`] : []));
     const { selected } = next.assessment;
-    jumpLink.replaceChildren(
+    keyFigures = [
       `${formatShort(selected.median)} mg/L`,
-      ...(selected.cfr === null ? [] : [` · CFR ${formatPercent(selected.cfr)}`]),
-      ...(selected.toxicity === null ? [] : [` · toxicity ${formatPercent(selected.toxicity)}`]),
-      " ", icon("arrow-down"));
+      ...(selected.cfr === null ? [] : [`CFR ${formatPercent(selected.cfr)}`]),
+      ...(selected.toxicity === null ? [] : [`toxicity ${formatPercent(selected.toxicity)}`]),
+    ].join(" · ");
+    renderJumpBar();
     drawVisible();
   }
 
   /** Hide results that no longer match the inputs, and say what is missing. */
-  function setPending(content: Child[]): void {
+  function setPending(content: Child[], status = ""): void {
     const isPending = content.length > 0;
     pending.hidden = !isPending;
     pending.replaceChildren(...content.filter((c): c is Node | string => Boolean(c)));
     results.hidden = isPending && result === null;
     results.inert = isPending;
     resultsPanel.classList.toggle("is-pending", isPending && result !== null);
-    jumpLink.hidden = isPending;
+    keyFigures = status;
+    renderJumpBar();
   }
 
   function updateForm(): void {
@@ -323,7 +334,7 @@ export function createExplorer(loadEucast: () => Promise<EucastData>): Explorer 
         h("p", {}, isBlank ? "Fill in the regimen and the patient: the results appear here as you type." : hasError ? "To correct or complete:" : "Still needed:"),
         !isBlank && h("ul", {}, ...items.map((item) => h("li", {}, item))),
         isBlank && h("button", { type: "button", class: "secondary", onClick: loadExample }, icon("flask"), "Try an example patient"),
-      ]);
+      ], hasError ? "Check the inputs" : `${items.length} ${items.length === 1 ? "value" : "values"} still needed`);
     }
 
     const definition = currentModel()!;
@@ -334,7 +345,7 @@ export function createExplorer(loadEucast: () => Promise<EucastData>): Explorer 
     }
     if (!(parameters.clearance > 0 && Number.isFinite(parameters.clearance))) {
       return setPending([h("h2", {}, "No result for this patient"),
-        h("p", {}, `${modelName(definition)} predicts no drug clearance at this renal function: the patient is outside the range of the model. Try another model.`)]);
+        h("p", {}, `${modelName(definition)} predicts no drug clearance at this renal function: the patient is outside the range of the model. Try another model.`)], "No result for this patient");
     }
 
     const mic = currentMic();
@@ -412,22 +423,32 @@ export function createExplorer(loadEucast: () => Promise<EucastData>): Explorer 
       refresh();
     }),
   },
-    h("section", { class: "panel" }, h("h2", {}, "Regimen"), drug.element, dose.element, pathogen.element, options),
+    h("section", { class: "panel" }, h("h2", {}, "Regimen"), drug.element, dose.element, pathogen.element),
     h("section", { class: "panel" },
       h("div", { class: "panel-title" }, h("h2", {}, "Patient"), h("button", { type: "reset", class: "link" }, "Clear all")),
       sexField,
       h("div", { class: "pair" }, age.element, height.element),
       weight.element, creatinine.element, renal),
-    jumpLink);
+    options);
 
   refresh();
+  new IntersectionObserver(([entry]) => {
+    showsResults = entry!.isIntersecting;
+    renderJumpBar();
+  }, { rootMargin: "0px 0px -75% 0px" }).observe(resultsPanel);
+  // Text size and axis labels depend on the width of the window.
+  let resizeTimer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => { if (resultsPanel.offsetParent) drawVisible(); }, 150);
+  });
   loadEucast().then(
     (data) => { eucast = data; updatePathogens(); refresh(); },
     () => pathogen.setError("The EUCAST data could not be loaded. Reload the page to try again."),
   );
 
   return {
-    element: h("div", { class: "explorer" }, form, resultsPanel),
+    element: h("div", { class: "explorer" }, form, resultsPanel, jumpBar),
     useModel(definition) {
       if (drug.input.value !== definition.drug) {
         drug.input.value = definition.drug;

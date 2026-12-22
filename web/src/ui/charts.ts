@@ -28,13 +28,16 @@ const axis = (title: string, extra: Partial<LayoutAxis>): Partial<LayoutAxis> =>
   zeroline: false, ...extra,
 });
 
+/** Charts follow the text size of the page, which grows on large screens. */
+export const textScale = (): number => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+
 const layout = (extra: Partial<Layout>): Partial<Layout> => ({
   hovermode: "closest",
-  font: { family: "Outfit, sans-serif", size: 14, color: INK },
+  font: { family: "Outfit, sans-serif", size: 14 * textScale(), color: INK },
   paper_bgcolor: "rgba(0,0,0,0)",
   plot_bgcolor: "#ffffff",
   margin: { l: 60, r: 16, t: 32, b: 50 },
-  legend: { orientation: "h", x: 0, y: -0.22, yanchor: "top", font: { size: 12 } },
+  legend: { orientation: "h", x: 0, y: -0.22, yanchor: "top", font: { size: 12 * textScale() } },
   ...extra,
 });
 
@@ -46,7 +49,7 @@ const dashedLine = (y: number, color: string) => ({
 /** Name of a target line, above its left end where the curves are far away. */
 const targetLabel = (y: number, text: string) => ({
   xref: "paper" as const, x: 0.01, xanchor: "left" as const, y, yanchor: "bottom" as const, text, showarrow: false,
-  font: { size: 12, color: INK },
+  font: { size: 12 * textScale(), color: INK },
 });
 
 export interface ExposureChart {
@@ -56,6 +59,8 @@ export interface ExposureChart {
   ecoff: number | null;
   /** mg/L, on the same scale as the results */
   additionalConcentration: number | null;
+  /** Width of the chart in pixels, to label only as many MICs as fit */
+  width: number;
 }
 
 /** Css/MIC against MIC. Both axes are plotted as log2 values on linear axes. */
@@ -121,6 +126,9 @@ export function exposureFigure(view: "interval" | "doses", input: ExposureChart)
     });
   }
 
+  const labelEvery = Math.max(1, Math.ceil((mics.length * 42 * textScale()) / Math.max(input.width - 90, 100)));
+  const labelled = mics.filter((_, i) => (i - Math.max(mics.indexOf(1), 0)) % labelEvery === 0);
+
   const yLow = Math.log2(Math.min(...plotted));
   const yHigh = Math.log2(Math.max(...plotted));
   const tickStep = yHigh - yLow > 10 ? 2 : 1;
@@ -141,7 +149,8 @@ export function exposureFigure(view: "interval" | "doses", input: ExposureChart)
       shapes: [dashedLine(0, "#2b94ab"), dashedLine(2, "#0e877b")],
       annotations: [targetLabel(0, "Css = MIC"), targetLabel(2, "Css = 4 × MIC")],
       xaxis: axis("MIC (mg/L)", {
-        range: [xLow - 0.15, xHigh + 0.15], tickmode: "array", tickvals: x, ticktext: mics.map((mic) => formatNumber(mic)),
+        range: [xLow - 0.15, xHigh + 0.15], tickmode: "array", tickangle: 0,
+        tickvals: labelled.map(Math.log2), ticktext: labelled.map((mic) => formatNumber(mic)),
       }),
       yaxis: axis(assessment.isFree ? "Free Css/MIC" : "Css/MIC", {
         range: [yLow - 0.2, yHigh + 0.2], tickmode: "array", tickvals: yTicks,
