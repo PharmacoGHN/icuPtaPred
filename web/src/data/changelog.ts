@@ -30,6 +30,7 @@ export const releases: Release[] = [
       ],
       improved: [
         "Caution messages are shown to every user.",
+        "Urine values are optional for models built with UV/P clearance: without them, Cockcroft-Gault is used.",
         "Patient fields start empty, and results are hidden until all values are valid.",
         "A layout for phones, tablets and large screens, without scrolling.",
       ],

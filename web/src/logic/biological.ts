@@ -14,9 +14,9 @@ export interface Patient {
   creatinine: number;
   creatinineUnit: CreatinineUnit;
   /** mmol/L when creatinineUnit is "uM/L", g/L when it is "mg/dL" (as in the R version). */
-  urineCreatinine: number;
-  /** mL / 24 h */
-  urineOutput: number;
+  urineCreatinine: number | null;
+  /** mL / 24 h; null, like the urine creatinine, when it was not measured */
+  urineOutput: number | null;
 }
 
 const RENAL_METRICS = [
@@ -25,7 +25,7 @@ const RENAL_METRICS = [
 const BODY_METRICS = ["age", "height", "weight", "tbw", "lbw", "ajbw", "ibw", "bmi", "bsa"] as const;
 
 export type RenalMetric = (typeof RENAL_METRICS)[number];
-/** Covariates available to the registry expressions; the names match the R version. */
+/** Covariates available to the registry expressions; the names match the R version. `uvp` is NaN without urine values. */
 export type Biological = Record<RenalMetric | (typeof BODY_METRICS)[number], number>;
 
 export const isRenalMetric = (value: string): value is RenalMetric =>
@@ -91,7 +91,9 @@ export function deriveBiological(patient: Patient): Biological {
   const isMgDl = patient.creatinineUnit === "mg/dL";
   const creatinineMgDl = isMgDl ? patient.creatinine : patient.creatinine / 88.4;
   const creatinineUmol = isMgDl ? patient.creatinine * 88.4 : patient.creatinine;
-  const urineMmol = isMgDl ? patient.urineCreatinine * 8.84 : patient.urineCreatinine;
+  const { urineCreatinine, urineOutput } = patient;
+  const uvp = urineCreatinine === null || urineOutput === null ? NaN
+    : measuredClearance(isMgDl ? urineCreatinine * 8.84 : urineCreatinine, urineOutput, creatinineUmol);
 
   const tbw = patient.weightUnit === "lbs" ? patient.weight / 2.20462 : patient.weight;
   const rawIbw = idealBodyWeight(sex, height);
@@ -118,7 +120,7 @@ export function deriveBiological(patient: Patient): Biological {
     ckd_2009: round(ckdEpi2009(sex, age, creatinineMgDl), 1),
     ckd_2021: round(ckdEpi2021(sex, age, creatinineMgDl), 1),
     schwartz: round(schwartz(age, height, creatinineMgDl), 1),
-    uvp: round(measuredClearance(urineMmol, patient.urineOutput, creatinineUmol), 1),
+    uvp: round(uvp, 1),
     ekfc: round(ekfc(sex, age, creatinineMgDl), 1),
   };
 }

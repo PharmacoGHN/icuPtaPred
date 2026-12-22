@@ -150,6 +150,7 @@ input[type="number"]::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .with-icon { align-items: center; display: flex; gap: 0.5rem; }
 .with-icon .line-icon { color: var(--muted); }
 .renal { display: grid; gap: 0.6rem; }
+.urine { display: grid; gap: 0.3rem; }
 .renal-box { align-items: center; background: #e6f7f4; border-radius: 8px; color: var(--brand-strong); display: flex; gap: 0.5rem; padding: 0.55rem 0.6rem; }
 .renal-box .line-icon { font-size: 1.1rem; }
 .renal-value { font-size: 0.95rem; font-weight: 600; }

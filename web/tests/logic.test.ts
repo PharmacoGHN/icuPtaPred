@@ -10,7 +10,7 @@ import { ecoffValue, type EucastData } from "../src/logic/eucast.ts";
 import { evaluateExpression } from "../src/logic/expression.ts";
 import { round } from "../src/logic/math.ts";
 import { assess } from "../src/logic/assessment.ts";
-import type { ModelDefinition } from "../src/logic/model.ts";
+import { resolveParameters, type ModelDefinition } from "../src/logic/model.ts";
 import { modelsForDrug, registry } from "../src/logic/registry.ts";
 import { cfrByDose, cssPercentile, probabilityAbove } from "../src/logic/simulation.ts";
 import { formatVariability, parseVariability, RENAL_FORMULAS, validateDefinition } from "../src/logic/validate.ts";
@@ -41,6 +41,29 @@ describe("covariates (values from the R unit tests)", () => {
     expect(round(schwartz(2, 90, 0.9), 1)).toBe(55);
     expect(round(measuredClearance(4.5, 1000, 40), 1)).toBe(78.1);
     expect(ekfc("Female", 50, 1)).toBeCloseTo(64.9, 0);
+  });
+});
+
+describe("measured clearance", () => {
+  const definition = {
+    drug: "D", model: "M", is_default: true, is_not_available: false, availability_message: null, dose_increment: 1, max_dose: 10,
+    toxicity_threshold: null, fu: null, renal_metric: "uvp", renal_formula: "UV/P clearance", clearance_expr: "renal_value", eta_cl_expr: "0.3",
+  };
+  const patient: Patient = {
+    sex: "Male", age: 60, weight: 75, weightUnit: "kg", height: 175, creatinine: 80, creatinineUnit: "uM/L", urineCreatinine: 6, urineOutput: 1500,
+  };
+  const resolve = (changes: Partial<Patient>, manual: number | null = null) =>
+    resolveParameters(definition, deriveBiological({ ...patient, ...changes }), manual);
+  it("is used when both urine values are entered", () =>
+    expect(resolve({})).toMatchObject({ renalMetric: "uvp", clearance: 78.1 }));
+  it.each([{ urineCreatinine: null }, { urineOutput: null }, { urineCreatinine: null, urineOutput: null }])(
+    "is replaced by Cockcroft-Gault with %j", (changes) =>
+      expect(resolve(changes)).toMatchObject({ renalMetric: "cg_tbw", clearance: 92.2 }));
+  it("is kept when it is almost zero", () =>
+    expect(resolve({ urineOutput: 0.1 })).toMatchObject({ renalMetric: "uvp", renalValue: 0 }));
+  it("can be overridden", () => {
+    expect(resolve({}, 50)).toMatchObject({ clearance: 50, usedManualRenal: true });
+    expect(resolve({ urineOutput: null }, 50)).toMatchObject({ clearance: 50, usedManualRenal: true });
   });
 });
 
@@ -82,7 +105,7 @@ describe("assessment", () => {
     dose_increment: 1, max_dose: 20, toxicity_threshold: 40, fu: 0.5, renal_metric: "none",
     renal_formula: "No renal formula", clearance_expr: "10", eta_cl_expr: "0.3",
   };
-  const parameters = { clearance: 10, etaClearance: 0.3, estimatedRenalValue: null, renalValue: null, usedManualRenal: false };
+  const parameters = { clearance: 10, etaClearance: 0.3, renalMetric: null, estimatedRenalValue: null, renalValue: null, usedManualRenal: false };
   const options = { dose: 2.4, useFreeFraction: true, percentile: 0.05, distribution: [{ mic: 1, distribution: 3 }, { mic: 8, distribution: 1 }] };
 
   it("summarises the selected dose", () => {

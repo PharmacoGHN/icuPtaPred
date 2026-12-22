@@ -4,6 +4,7 @@ import { ecoffValue, type EucastData, type MicEntry } from "../logic/eucast.ts";
 import { resolveParameters, type ModelDefinition, type ModelParameters } from "../logic/model.ts";
 import { defaultModel, DRUGS, findModel, modelsForDrug } from "../logic/registry.ts";
 import { cfrByDose, probabilityAbove } from "../logic/simulation.ts";
+import { RENAL_FORMULAS } from "../logic/validate.ts";
 import { cfrFigure, draw, exposureFigure, textScale, type Figure } from "./charts.ts";
 import {
   caution, checkbox, field, h, icon, numberInput, readNumber, select, setOptions, tabs, type Child, type Field,
@@ -40,6 +41,10 @@ export interface Explorer {
   /** Start from a given model, keeping the patient. */
   useModel(definition: ModelDefinition): void;
 }
+
+/** Name of the formula that gave the estimated renal function. */
+const renalFormula = (definition: ModelDefinition, { renalMetric }: ModelParameters): string =>
+  renalMetric === null || renalMetric === definition.renal_metric ? definition.renal_formula : RENAL_FORMULAS[renalMetric]!;
 
 const stat = (label: string, value: Child, ...details: Child[]) =>
   h("div", { class: "stat panel" }, h("dt", {}, label), h("dd", {}, h("span", { class: "stat-value" }, value), ...details.map((d) => d && h("small", {}, d))));
@@ -82,9 +87,10 @@ export function createExplorer(loadEucast: () => Promise<EucastData>): Explorer 
   const renalBox = h("div", { class: "renal-box" }, lineIcon("kidneys"), renalText);
   const useManual = checkbox("Enter the renal function myself");
   const manualRenal = field("Renal function", numberInput({ min: 0 }), { unit: "mL/min" });
-  const urineCreatinine = field("Urinary creatinine", numberInput({ min: 0 }), { unit: urineUnit });
-  const urineOutput = field("Urine output", numberInput({ min: 0 }), { unit: "mL/24 h" });
-  const urineFields = h("div", { class: "pair" }, urineCreatinine.element, urineOutput.element);
+  const urineCreatinine = field("U: urinary creatinine", numberInput({ min: 0 }), { unit: urineUnit });
+  const urineOutput = field("V: urine output", numberInput({ min: 0 }), { unit: "mL/24 h" });
+  const urineFields = h("div", { class: "urine" }, h("div", { class: "pair" }, urineCreatinine.element, urineOutput.element),
+    h("p", { class: "note" }, "Optional, otherwise Cockcroft-Gault"));
   const renal = h("div", { class: "renal" }, urineFields, renalBox, useManual.element, manualRenal.element);
 
   // ---- Model and options --------------------------------------------------
@@ -182,8 +188,8 @@ export function createExplorer(loadEucast: () => Promise<EucastData>): Explorer 
       { field: weight, name: "weight", required: true, problem: between(1, isPounds ? 1100 : 500, isPounds ? "lbs" : "kg") },
       { field: creatinine, name: "serum creatinine", required: true, problem: above0 },
       ...(usesUrine() ? [
-        { field: urineCreatinine, name: "urinary creatinine", required: true, problem: above0 },
-        { field: urineOutput, name: "urine output", required: true, problem: above0 },
+        { field: urineCreatinine, name: "urinary creatinine", required: false, problem: above0 },
+        { field: urineOutput, name: "urine output", required: false, problem: above0 },
       ] : []),
       ...(usesManual() ? [{ field: manualRenal, name: "renal function", required: true, problem: above0 }] : []),
       { field: percentile, name: "percentile shown", required: true, problem: (v) => (v <= 0 || v >= 100) && "Must be between 0 and 100" },
@@ -218,15 +224,16 @@ export function createExplorer(loadEucast: () => Promise<EucastData>): Explorer 
     height: readNumber(height.input)!,
     creatinine: readNumber(creatinine.input)!,
     creatinineUnit: creatinineUnit.value as CreatinineUnit,
-    urineCreatinine: readNumber(urineCreatinine.input) ?? 0,
-    urineOutput: readNumber(urineOutput.input) ?? 0,
+    urineCreatinine: readNumber(urineCreatinine.input),
+    urineOutput: readNumber(urineOutput.input),
   });
 
   // ---- Rendering ----------------------------------------------------------
   function renderHeading({ definition, parameters, assessment, biological }: Result): void {
-    const renalSource = parameters.usedManualRenal ? "Entered renal function" : definition.renal_formula;
+    const isFallback = !parameters.usedManualRenal && parameters.renalMetric !== null && parameters.renalMetric !== definition.renal_metric;
+    const renalSource = parameters.usedManualRenal ? "Entered renal function" : renalFormula(definition, parameters);
     const facts = [
-      ...(parameters.renalValue === null ? [] : [`${renalSource}: ${formatNumber(parameters.renalValue)} mL/min`]),
+      ...(parameters.renalValue === null ? [] : [`${renalSource}: ${formatNumber(parameters.renalValue)} mL/min${isFallback ? " (UV/P needs U and V)" : ""}`]),
       `Drug clearance: ${formatShort(parameters.clearance)} L/h`,
       assessment.isFree ? `Free concentrations (${formatNumber(definition.fu! * 100)}% of total)` : "Total concentrations",
     ];
@@ -436,7 +443,7 @@ export function createExplorer(loadEucast: () => Promise<EucastData>): Explorer 
     const biological = readBiological();
     const parameters = resolveParameters(definition, biological, usesManual() ? readNumber(manualRenal.input) : null);
     if (parameters.estimatedRenalValue !== null && !parameters.usedManualRenal) {
-      renalText.textContent = `${definition.renal_formula}: ${formatNumber(parameters.estimatedRenalValue)} mL/min`;
+      renalText.textContent = `${renalFormula(definition, parameters)}: ${formatNumber(parameters.estimatedRenalValue)} mL/min`;
       renalBox.hidden = false;
     }
     if (!(parameters.clearance > 0 && Number.isFinite(parameters.clearance))) {

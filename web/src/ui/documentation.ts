@@ -88,7 +88,7 @@ function quickStart(): HTMLElement[] {
       tiles(2,
         tile("pills", "Daily dose", p("The total dose given by continuous infusion over 24 hours, in grams. For combinations, enter the dose of the beta-lactam alone (piperacillin or ceftolozane, without tazobactam).")),
         tile("microbe", "Pathogen (optional)", p("With a pathogen, the app uses its EUCAST MIC distribution and calculates the CFR. Without one, it uses a standard range of MICs.")),
-        tile("kidneys", "Renal function", p("It is calculated with the formula the model was built with. Urine values are only asked for when the model needs a measured clearance. You can also enter your own value.")),
+        tile("kidneys", "Renal function", p("It is calculated with the formula the model was built with. For a model built with a measured urinary clearance (UV/P), you can enter the urine values U and V; without them, Cockcroft-Gault is used. You can also enter your own value.")),
         tile("sliders", "Model and options", p("Choose another published model, switch between free and total concentrations, change the percentile, or add a concentration of your own to the chart.")),
         tile("warning", "Missing or invalid value", p("The results are blurred until every value is valid, so that you never read a result that does not match the form.")),
         tile("info", "Try an example", p("With an empty form, “Try an example patient” fills in a complete case to explore the app.")))),
@@ -149,7 +149,7 @@ function workedExample(): HTMLElement[] {
 const calculations = (): HTMLElement[] => [
   card("route", "From the dose to the probability",
     tiles(2,
-      tile("kidneys", "1. Renal function", p("Estimated from the patient with the formula of the model: Cockcroft-Gault, CKD-EPI 2009, EKFC, or a measured urinary clearance (UV/P).")),
+      tile("kidneys", "1. Renal function", p("Estimated from the patient with the formula of the model: Cockcroft-Gault, CKD-EPI 2009, EKFC, or a measured urinary clearance (UV/P), replaced by Cockcroft-Gault when the urine values are not entered.")),
       tile("route", "2. Drug clearance", p("The published equation of the model gives the clearance (CL) of a typical patient. Each model page shows the equation next to the one used here.")),
       tile("spread", "3. Concentration", formula("$$ C_{ss} = \\frac{dose / 24}{CL} \\times f_u $$"), p("The free fraction ", h("i", {}, "f"), h("sub", {}, "u"), " is 1 when total concentrations are shown.")),
       tile("users", "4. Variability", formula("$$ C_{ss,p} = C_{ss} \\times e^{\\,\\omega z_p} $$"), p("Clearance varies between patients with a log-normal distribution. ω is the variability of the model, and z the value of the normal distribution for percentile p.")),
