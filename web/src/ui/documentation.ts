@@ -1,5 +1,6 @@
 import changelog from "../data/changelog.html?raw";
 import { externalLink, h, icon } from "./dom.ts";
+import { pager } from "./pager.ts";
 
 const step = (title: string, copy: string) => h("li", {}, h("h3", {}, title), h("p", {}, copy));
 
@@ -10,9 +11,9 @@ function author(name: string, orcid?: string): HTMLElement {
 }
 
 const page = (title: string, ...content: HTMLElement[]) =>
-  h("article", { class: "panel prose" }, h("h2", {}, title), ...content);
+  h("article", { class: "panel prose" }, h("h2", {}, title), pager(...content).element);
 
-export const overviewPage = () => page("Overview",
+export const overviewPage = (contact: HTMLElement) => page("Overview",
   h("div", { class: "disclaimer" },
     h("p", {}, "This application is intended for dosing support and discussion. It helps frame expected exposure, but it does not replace bedside judgement, local microbiology, stewardship review, or therapeutic drug monitoring."),
     h("p", {}, "Use the model library when you want to confirm whether the population, renal descriptor, and clinical setting behind a result are appropriate for the patient in front of you."),
@@ -30,6 +31,8 @@ export const overviewPage = () => page("Overview",
     author("Romain Garreau", "0000-0002-6605-4808"), ", ",
     author("Arnaud Friggeri", "0000-0003-4687-2173"), ", ",
     author("Sylvain Goutelle", "0000-0002-1853-2932")),
+  h("h3", {}, "Contact"),
+  contact,
   h("p", {}, "License: AGPL-3"));
 
 export const howToUsePage = () => page("How to use",

@@ -17,7 +17,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 
 const icons = import.meta.glob<string>(
   [
-    "/node_modules/@fortawesome/fontawesome-free/svgs/solid/{triangle-exclamation,flask,arrow-down,arrow-up,bars}.svg",
+    "/node_modules/@fortawesome/fontawesome-free/svgs/solid/{triangle-exclamation,flask,bars}.svg",
     "/node_modules/@fortawesome/fontawesome-free/svgs/brands/orcid.svg",
   ],
   { eager: true, query: "?raw", import: "default" },
@@ -30,6 +30,12 @@ export function icon(name: string): HTMLElement {
   return element;
 }
 
+export interface Tabs {
+  element: HTMLElement;
+  select(index: number): void;
+  setAvailable(index: number, isAvailable: boolean): void;
+}
+
 export interface Tab {
   label: string;
   content: HTMLElement;
@@ -38,7 +44,7 @@ export interface Tab {
 let tabGroups = 0;
 
 /** Accessible tab list (arrow keys move between tabs). `onShow` receives the index of the new tab. */
-export function tabs(label: string, items: Tab[], onShow?: (index: number) => void): HTMLElement {
+export function tabs(label: string, items: Tab[], onShow?: (index: number) => void): Tabs {
   const group = `tabs-${++tabGroups}`;
   const buttons = items.map((item, index) =>
     h("button", {
@@ -48,7 +54,8 @@ export function tabs(label: string, items: Tab[], onShow?: (index: number) => vo
         const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
         if (!step) return;
         event.preventDefault();
-        const next = (index + step + items.length) % items.length;
+        let next = index;
+        do next = (next + step + items.length) % items.length; while (buttons[next]!.hidden);
         select(next);
         buttons[next]!.focus();
       }) as EventListener,
@@ -68,7 +75,14 @@ export function tabs(label: string, items: Tab[], onShow?: (index: number) => vo
     onShow?.(selected);
   }
   mark(0);
-  return h("div", {}, h("div", { role: "tablist", "aria-label": label, class: "tablist" }, ...buttons), ...panels);
+  return {
+    element: h("div", { class: "tabs" }, h("div", { role: "tablist", "aria-label": label, class: "tablist" }, ...buttons), ...panels),
+    select,
+    setAvailable(index, isAvailable) {
+      buttons[index]!.hidden = !isAvailable;
+      if (!isAvailable && buttons[index]!.getAttribute("aria-selected") === "true") select(0);
+    },
+  };
 }
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;

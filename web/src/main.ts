@@ -18,10 +18,12 @@ const library = createLibrary((definition) => {
   location.hash = "#/";
 });
 
+const contact = () => h("p", {}, externalLink(`${REPOSITORY}/issues`, "Report an issue"), " · ", h("a", { href: `mailto:${SUPPORT_EMAIL}` }, "Contact"));
+
 const pages = [
   { path: "", label: "Dose explorer", element: explorer.element },
   { path: "models", label: "Model library", element: library.element },
-  { path: "overview", label: "Overview", element: overviewPage() },
+  { path: "overview", label: "Overview", element: overviewPage(contact()) },
   { path: "how-to-use", label: "How to use", element: howToUsePage() },
   { path: "changelog", label: "Changelog", element: changelogPage() },
 ];
@@ -46,10 +48,7 @@ function navigate(): void {
     else links[index]!.removeAttribute("aria-current");
   });
   document.title = `${current.label} · ICU PTA Predictor`;
-  window.scrollTo(0, 0);
   if (current.path === "models") library.show(...rest);
-  // Charts follow the size of the window, which may have changed while they were hidden.
-  window.dispatchEvent(new Event("resize"));
 }
 
 document.querySelector("#app")!.append(
@@ -64,7 +63,7 @@ document.querySelector("#app")!.append(
   h("main", {}, ...pages.map((page) => page.element)),
   h("footer", {},
     h("p", {}, "Supports discussion of a dose that has already been selected. It does not replace clinical judgement or therapeutic drug monitoring."),
-    h("p", {}, externalLink(`${REPOSITORY}/issues`, "Report an issue"), " · ", h("a", { href: `mailto:${SUPPORT_EMAIL}` }, "Contact"))));
+    contact()));
 
 window.addEventListener("hashchange", navigate);
 navigate();
@@ -72,5 +71,9 @@ navigate();
 if (import.meta.env.DEV) {
   const { takeFlash } = await import("./ui/editor.ts");
   const message = takeFlash();
-  if (message) document.querySelector("main")!.prepend(h("p", { class: "flash", role: "status" }, message));
+  if (message) {
+    const flash = h("p", { class: "flash", role: "status" }, message);
+    document.body.append(flash);
+    setTimeout(() => flash.remove(), 8000);
+  }
 }

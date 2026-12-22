@@ -1,11 +1,16 @@
 import { h } from "./dom.ts";
 
-/** Outline icons of the model library, drawn on a 24 × 24 grid. */
+/** Outline icons, drawn on a 24 × 24 grid. */
 const shapes = {
   search: `<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/>`,
   plus: `<path d="M12 5v14M5 12h14"/>`,
   pen: `<path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.5 19 4 20zM14 6.5l3.5 3.5"/>`,
   arrow: `<path d="M4 12h16M14 6l6 6-6 6"/>`,
+  back: `<path d="M20 12H4M10 6l-6 6 6 6"/>`,
+  chevron: `<path d="M6 9l6 6 6-6"/>`,
+  copy: `<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>`,
+  sliders: `<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`,
+  check: `<circle cx="12" cy="12" r="9"/><path d="M8 12.500l2.700 2.700L16 9.500"/>`,
   external: `<path d="M13 4h7v7M20 4l-9 9M17 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5"/>`,
   info: `<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.1"/>`,
   percent: `<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>`,

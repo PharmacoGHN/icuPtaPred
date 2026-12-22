@@ -15,11 +15,11 @@ const INK = "#132238";
 const GRID = "rgba(19, 34, 56, 0.09)";
 const TOXICITY = "#960b0b";
 /** -2 to +2 dose steps */
+const MEDIAN = "#0b5f56";
 const DOSE_COLORS = ["#1f8269", "#20846b", "#2db391", "#32c5a0", "#2fe3b6"] as const;
 
 const CONFIG: Partial<Config> = {
   displaylogo: false,
-  responsive: true,
   modeBarButtonsToRemove: ["lasso2d", "select2d", "zoomIn2d", "zoomOut2d", "autoScale2d", "toggleSpikelines"],
 };
 
@@ -36,8 +36,9 @@ const layout = (extra: Partial<Layout>): Partial<Layout> => ({
   font: { family: "Outfit, sans-serif", size: 14 * textScale(), color: INK },
   paper_bgcolor: "rgba(0,0,0,0)",
   plot_bgcolor: "#ffffff",
-  margin: { l: 60, r: 16, t: 32, b: 50 },
-  legend: { orientation: "h", x: 0, y: -0.22, yanchor: "top", font: { size: 12 * textScale() } },
+  margin: { l: 60, r: 16, t: 12, b: 44 },
+  modebar: { bgcolor: "rgba(255, 255, 255, 0.85)", color: "#8a97a8", activecolor: INK },
+  legend: { orientation: "h", x: 0.5, xanchor: "center", yref: "container", y: 0, yanchor: "bottom", font: { size: 12 * textScale() } },
   ...extra,
 });
 
@@ -59,8 +60,9 @@ export interface ExposureChart {
   ecoff: number | null;
   /** mg/L, on the same scale as the results */
   additionalConcentration: number | null;
-  /** Width of the chart in pixels, to label only as many MICs as fit */
+  /** Size of the chart in pixels, to label only as many values as fit */
   width: number;
+  height: number;
 }
 
 /** Css/MIC against MIC. Both axes are plotted as log2 values on linear axes. */
@@ -98,14 +100,14 @@ export function exposureFigure(view: "interval" | "doses", input: ExposureChart)
       { type: "scatter", mode: "lines", x, y: low.map(Math.log2), line: { width: 0 }, hoverinfo: "skip", showlegend: false },
       {
         type: "scatter", mode: "lines", name: "95% of patients", x, y: high.map(Math.log2),
-        fill: "tonexty", fillcolor: "rgba(29, 79, 145, 0.13)", line: { width: 0 },
+        fill: "tonexty", fillcolor: "rgba(22, 145, 130, 0.16)", line: { width: 0 },
         text: high.map((value, i) =>
           `95% of patients<br>MIC: ${formatNumber(mics[i]!)} mg/L<br>${ratioName}: ${formatShort(low[i]!)} to ${formatShort(value)}`),
         hoverinfo: "text",
       },
     );
-    line("Median patient", selected.median, { color: "#1d4f91", dash: "dash" });
-    line(percentileName, css(selected.dose), { color: DOSE_COLORS[2], width: 3 });
+    line("Median patient", selected.median, { color: MEDIAN, width: 3 });
+    line(percentileName, css(selected.dose), { color: "#1f9d6b", dash: "dash" });
   }
 
   if (input.additionalConcentration !== null) {
@@ -120,7 +122,7 @@ export function exposureFigure(view: "interval" | "doses", input: ExposureChart)
     xLow = Math.min(xLow, 0);
     xHigh = Math.max(xHigh, 0);
     data.push({
-      type: "scatter", mode: "markers", name: "Toxicity threshold (at MIC = 1)", x: [0], y: [Math.log2(threshold)],
+      type: "scatter", mode: "markers", name: input.width < 500 ? "Toxicity" : "Toxicity threshold (at MIC = 1)", x: [0], y: [Math.log2(threshold)],
       marker: { color: TOXICITY, size: 11 }, hoverinfo: "text",
       text: [`Toxicity threshold<br>${formatShort(threshold)} mg/L, drawn at MIC = 1`],
     });
@@ -131,15 +133,16 @@ export function exposureFigure(view: "interval" | "doses", input: ExposureChart)
 
   const yLow = Math.log2(Math.min(...plotted));
   const yHigh = Math.log2(Math.max(...plotted));
-  const tickStep = yHigh - yLow > 10 ? 2 : 1;
+  const tickSpace = Math.max(input.height - 110 * textScale(), 60) / (yHigh - yLow);
+  const tickStep = [1, 2, 4].find((candidate) => candidate * tickSpace >= 22 * textScale()) ?? 8;
   const yTicks: number[] = [];
   for (let tick = Math.ceil(yLow / tickStep) * tickStep; tick <= yHigh; tick += tickStep) yTicks.push(tick);
 
   if (input.ecoff !== null) {
     const at = Math.log2(input.ecoff);
     data.push({
-      type: "scatter", mode: "lines", name: `ECOFF (${formatNumber(input.ecoff)} mg/L)`, x: [at, at], y: [yLow, yHigh],
-      line: { color: INK, width: 1.5 }, hoverinfo: "name",
+      type: "scatter", mode: "lines", name: input.width < 500 ? "ECOFF" : `ECOFF (${formatNumber(input.ecoff)} mg/L)`, x: [at, at], y: [yLow, yHigh],
+      line: { color: "#55637a", width: 1.5, dash: "dash" }, hoverinfo: "name",
     });
   }
 
@@ -200,5 +203,6 @@ export function cfrFigure(points: CfrPoint[], selected: DoseRow): Figure {
 
 export async function draw(target: HTMLElement, figure: Figure): Promise<void> {
   const Plotly = await plotly();
-  await Plotly.react(target, figure.data, figure.layout, CONFIG);
+  const { clientWidth: width, clientHeight: height } = target;
+  if (width > 150 && height > 120) await Plotly.react(target, figure.data, { ...figure.layout, width, height }, CONFIG);
 }

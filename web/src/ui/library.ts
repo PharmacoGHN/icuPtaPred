@@ -7,6 +7,7 @@ import { parseVariability } from "../logic/validate.ts";
 import { caution, externalLink, h, type Child } from "./dom.ts";
 import { cautionText, formatNumber, modelName } from "./format.ts";
 import { lineIcon, type LineIcon } from "./line-icons.ts";
+import { pager } from "./pager.ts";
 
 export const modelPath = (definition: Pick<ModelDefinition, "drug" | "model">): string =>
   `#/models/${encodeURIComponent(definition.drug)}/${encodeURIComponent(definition.model)}`;
@@ -51,11 +52,13 @@ function article(definition: ModelDefinition, onUse: () => void, onEdit: (() => 
   const note = doc?.Model_Description.trim();
 
   return [
+    h("a", { class: "back", href: "#/models" }, lineIcon("back"), "All models"),
     h("div", { class: "article-header" },
       h("div", {}, h("p", { class: "tag tag--drug" }, definition.drug), h("h2", {}, modelName(definition))),
       h("div", { class: "actions" },
         onEdit && h("button", { type: "button", class: "secondary", onClick: onEdit }, lineIcon("pen"), "Edit"),
         h("button", { type: "button", class: "primary", onClick: onUse }, "Use this model", lineIcon("arrow")))),
+    pager(
     doc && h("p", { class: "citation" }, h("strong", {}, doc.Title), h("span", {}, source, link && " • ", link && doc.DOI && "DOI: ", link)),
     definition.is_not_available && caution("Use this model with caution", cautionText(definition)),
     h("section", {}, h("h3", { class: "with-icon" }, lineIcon("percent"), "Clearance (L/h)"),
@@ -67,8 +70,9 @@ function article(definition: ModelDefinition, onUse: () => void, onEdit: (() => 
     h("section", {}, h("h3", {}, "Model Settings"), facts(definition)),
     population.length > 0 && h("section", {}, h("h3", {}, "Population Studied"),
       h("ul", { class: "chips" }, ...population.map((item) => h("li", {}, item)))),
-    abstract.length > 0 && h("details", { open: true }, h("summary", {}, "Study Abstract"),
-      ...abstract.flatMap(([title, content]) => [h("h4", {}, title), h("p", { class: "preline" }, content)])),
+    abstract.length > 0 && h("div", { class: "abstract" }, h("h3", {}, "Study Abstract"),
+      ...abstract.map(([title, content]) => h("section", {}, h("h4", {}, title), h("p", { class: "preline" }, content)))),
+    ).element,
   ];
 }
 
@@ -91,7 +95,7 @@ export function createLibrary(onUse: (definition: ModelDefinition) => void): Lib
     ? async (definition: ModelDefinition | null) => {
         const { modelEditor } = await import("./editor.ts");
         set(modelEditor(definition, () => show(definition?.drug, definition?.model)));
-        content.scrollIntoView({ block: "start" });
+        element.dataset.view = "article";
       }
     : null;
 
@@ -102,8 +106,9 @@ export function createLibrary(onUse: (definition: ModelDefinition) => void): Lib
       else link.removeAttribute("aria-current");
     }
     set(...article(definition, () => onUse(definition), edit && (() => void edit(definition))));
-    // On a narrow screen the article is below the list.
-    if (model && window.matchMedia("(max-width: 900px)").matches) content.scrollIntoView();
+    element.dataset.view = model ? "article" : "list"; // Narrow screens show one or the other.
+    openDrug = definition.drug;
+    fitList();
   }
 
   const groups = DRUGS.map((drug) => {
@@ -111,24 +116,52 @@ export function createLibrary(onUse: (definition: ModelDefinition) => void): Lib
       element: h("li", {}, links.get(definition)!),
       text: `${drug} ${modelName(definition)} ${documentationFor(drug, definition.model)?.Title ?? ""}`.toLowerCase(),
     }));
-    return { items, element: h("section", {}, h("h3", {}, drug), h("ul", {}, ...items.map((item) => item.element))) };
+    const heading = h("button", { type: "button", onClick: () => { openDrug = drug; fitList(); } }, drug, lineIcon("chevron"));
+    return { drug, items, heading, element: h("section", {}, h("h3", {}, heading), h("ul", {}, ...items.map((item) => item.element))) };
   });
   const noMatch = h("p", { class: "note", role: "status" });
-  const search = h("input", { type: "search", class: "control", placeholder: "Search models...", "aria-label": "Search models", onInput: () => {
+  const search = h("input", { type: "search", class: "control", placeholder: "Search models...", "aria-label": "Search models", onInput: () => fitList() });
+  const listBox = h("div", { class: "model-groups" }, ...groups.map((group) => group.element));
+  let openDrug = DRUGS[0]!;
+
+  /** Show every matching model if there is room, otherwise only one drug, or the first matches. */
+  function fitList(): void {
     const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
     for (const group of groups) {
       for (const item of group.items) item.element.hidden = !words.every((word) => item.text.includes(word));
       group.element.hidden = group.items.every((item) => item.element.hidden);
     }
     noMatch.textContent = groups.every((group) => group.element.hidden) ? "No model found." : "";
-  } });
+    const isTooHigh = () => listBox.scrollHeight > listBox.clientHeight + 1;
+    listBox.classList.remove("is-collapsed");
+    const isCollapsed = !words.length && isTooHigh();
+    listBox.classList.toggle("is-collapsed", isCollapsed);
+    for (const group of groups) {
+      group.element.classList.toggle("is-open", group.drug === openDrug);
+      group.heading.disabled = !isCollapsed;
+      if (isCollapsed) group.heading.setAttribute("aria-expanded", String(group.drug === openDrug));
+      else group.heading.removeAttribute("aria-expanded");
+    }
+    if (words.length && isTooHigh()) {
+      const shown = groups.flatMap((group) => group.items.filter((item) => !item.element.hidden).map((item) => ({ item, group })));
+      let left = 0;
+      while (shown.length > 1 && isTooHigh()) {
+        const { item, group } = shown.pop()!;
+        item.element.hidden = true;
+        group.element.hidden = group.items.every((other) => other.element.hidden);
+        noMatch.textContent = `${++left} more: keep typing to narrow the list.`;
+      }
+    }
+  }
 
   const list = h("nav", { class: "panel model-list", "aria-label": "Models" },
     h("div", { class: "model-tools" },
       h("div", { class: "search" }, lineIcon("search"), search),
       edit && h("button", { type: "button", class: "secondary", onClick: () => void edit(null) }, lineIcon("plus"), "Add a model"),
       noMatch),
-    ...groups.map((group) => group.element));
+    listBox);
+  new ResizeObserver(fitList).observe(list);
 
-  return { element: h("div", { class: "library" }, list, content), show };
+  const element = h("div", { class: "library" }, list, content);
+  return { element, show };
 }

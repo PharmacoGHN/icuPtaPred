@@ -9,6 +9,7 @@ import {
 import { checkbox, field, h, numberInput, readNumber, select, type Field } from "./dom.ts";
 import { DEFAULT_CAUTION, formatShort, modelName } from "./format.ts";
 import { formula, modelPath } from "./library.ts";
+import { pager } from "./pager.ts";
 
 const FLASH_KEY = "model-editor-message";
 
@@ -165,12 +166,7 @@ export function modelEditor(existing: ModelDefinition | null, onCancel: () => vo
   };
 
   updatePreview();
-  return h("form", {
-    class: "editor", novalidate: true, onInput: updatePreview,
-    onChange: () => showErrors(readDefinition()),
-    onSubmit: (event) => { event.preventDefault(); run(save)(); },
-  },
-    h("h2", {}, existing ? `Edit ${modelName(existing)}` : "Add a model"),
+  const fields = pager(
     h("datalist", { id: "known-drugs" }, ...DRUGS.map((name) => h("option", { value: name }))),
     h("div", { class: "pair" }, drug.element, model.element),
     isDefault.element, needsCaution.element, cautionMessage.element,
@@ -184,7 +180,14 @@ export function modelEditor(existing: ModelDefinition | null, onCancel: () => vo
     h("div", { class: "pair" }, authors.element, journal.element),
     h("div", { class: "pair" }, year.element, doi.element),
     url.element, population.element, description.element,
-    h("details", {}, h("summary", {}, "Abstract"), introduction.element, methods.element, resultsText.element, conclusions.element),
+    h("h3", {}, "Abstract"), introduction.element, methods.element, resultsText.element, conclusions.element);
+  return h("form", {
+    class: "editor", novalidate: true, onInput: () => { updatePreview(); fields.update(); },
+    onChange: () => showErrors(readDefinition()),
+    onSubmit: (event) => { event.preventDefault(); run(save)(); },
+  },
+    h("h2", {}, existing ? `Edit ${modelName(existing)}` : "Add a model"),
+    fields.element,
     message,
     h("div", { class: "actions editor-actions" },
       h("button", { type: "submit", class: "primary" }, "Save"),
