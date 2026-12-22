@@ -2,15 +2,18 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import eucastJson from "../src/data/eucast-mic.json" with { type: "json" };
 import {
-  bodySurfaceArea, ckdEpi2009, cockcroftGault, deriveBiological, ekfc, isRenalMetric, mdrd, measuredClearance,
+  bodySurfaceArea, ckdEpi2009, cockcroftGault, deriveBiological, ekfc, mdrd, measuredClearance,
   schwartz, type Patient,
 } from "../src/logic/biological.ts";
 import { documentationFor } from "../src/logic/documentation.ts";
 import { ecoffValue, type EucastData } from "../src/logic/eucast.ts";
 import { evaluateExpression } from "../src/logic/expression.ts";
 import { round } from "../src/logic/math.ts";
-import { modelsForDrug, registry, resolveParameters } from "../src/logic/registry.ts";
+import { assess } from "../src/logic/assessment.ts";
+import type { ModelDefinition } from "../src/logic/model.ts";
+import { modelsForDrug, registry } from "../src/logic/registry.ts";
 import { cfrByDose, cssPercentile, probabilityAbove } from "../src/logic/simulation.ts";
+import { formatVariability, parseVariability, RENAL_FORMULAS, validateDefinition } from "../src/logic/validate.ts";
 
 const eucast: EucastData = eucastJson;
 const patient: Patient = {
@@ -73,20 +76,44 @@ describe("exposure", () => {
   });
 });
 
-// Guards manual edits of src/data.
+describe("assessment", () => {
+  const definition: ModelDefinition = {
+    drug: "Test", model: "Test_2026", is_default: true, is_not_available: false, availability_message: null,
+    dose_increment: 1, max_dose: 20, toxicity_threshold: 40, fu: 0.5, renal_metric: "none",
+    renal_formula: "No renal formula", clearance_expr: "10", eta_cl_expr: "0.3",
+  };
+  const parameters = { clearance: 10, etaClearance: 0.3, estimatedRenalValue: null, renalValue: null, usedManualRenal: false };
+  const options = { dose: 2.4, useFreeFraction: true, percentile: 0.05, distribution: [{ mic: 1, distribution: 3 }, { mic: 8, distribution: 1 }] };
+
+  it("summarises the selected dose", () => {
+    const { selected, toxicityThreshold, coveredMic } = assess(definition, parameters, options);
+    expect(selected.median).toBeCloseTo(5, 10);
+    expect(selected.low).toBeCloseTo(5 * Math.exp(-0.3 * 1.959964), 5);
+    expect(toxicityThreshold).toBe(20);
+    // 5th percentile: 5 * exp(-0.3 * 1.645) = 3.05 mg/L
+    expect(coveredMic).toEqual({ one: 2, four: 0.5 });
+    const above = (mic: number) => probabilityAbove(2400, { clearance: 10, etaClearance: 0.3, multiplier: 0.5 }, mic);
+    expect(selected.cfr).toBeCloseTo(0.75 * above(1) + 0.25 * above(8), 12);
+  });
+  it("leaves out doses of zero or less", () => {
+    expect(assess(definition, parameters, { ...options, dose: 2 }).doses.map((row) => row.dose)).toEqual([1, 2, 3, 4]);
+  });
+  it("uses total concentrations without a free fraction", () => {
+    const result = assess({ ...definition, fu: null }, parameters, options);
+    expect(result.isFree).toBe(false);
+    expect(result.selected.median).toBeCloseTo(10, 10);
+    expect(result.toxicityThreshold).toBe(40);
+  });
+});
+
+// Guards edits of src/data.
 describe.each(registry)("registry entry $drug $model", (definition) => {
   it("is valid", () => {
-    expect(definition.dose_increment).toBeGreaterThan(0);
-    expect(definition.max_dose).toBeGreaterThan(0);
-    if (definition.toxicity_threshold !== null) expect(definition.toxicity_threshold).toBeGreaterThan(0);
-    if (definition.fu !== null) {
-      expect(definition.fu).toBeGreaterThan(0);
-      expect(definition.fu).toBeLessThanOrEqual(1);
-    }
-    expect(definition.renal_metric === "none" || isRenalMetric(definition.renal_metric)).toBe(true);
-    const { clearance, etaClearance } = resolveParameters(definition, deriveBiological(patient));
-    expect(clearance).toBeGreaterThan(0);
-    expect(etaClearance).toBeGreaterThanOrEqual(0);
+    expect(validateDefinition(definition)).toEqual({});
+    expect(definition.renal_formula).toBe(RENAL_FORMULAS[definition.renal_metric]);
+  });
+  it("has a variability that the editor can read and write back", () => {
+    expect(formatVariability(parseVariability(definition.eta_cl_expr)!)).toBe(definition.eta_cl_expr);
   });
   it("is unique, with one default model per drug", () => {
     const models = modelsForDrug(definition.drug);

@@ -10,6 +10,7 @@ Node.js 22.18 or later is required.
 |---|---|
 | `npm install` | Install the dependencies |
 | `npm run dev` | Start a local version that reloads on changes |
+| `npm run models` | Add, correct or delete a model |
 | `npm test` | Check the calculations and the data files |
 | `npm run build` | Create the static site in `dist/` |
 | `npm run update-eucast` | Refresh the MIC distributions from EUCAST |
@@ -21,14 +22,15 @@ Node.js 22.18 or later is required.
 - `src/data/`: model registry, model documentation, EUCAST data and changelog
 - `tests/reference/`: results computed by the original R code, and the script that produced them
 
-## Add or change a model
+## Add, correct or delete a model
 
-1. Edit `src/data/model-registry.json`. Clearance and variability are arithmetic expressions. They can use `renal_value`, any covariate of `src/logic/biological.ts` (such as `bsa`), and `get_sd_from_cv()`.
-2. Add `src/data/documentation/<drug>__<model>.json`.
-3. For a new drug, add it to `DRUGS` in `src/ui/pta.ts` and run `npm run update-eucast`.
-4. Run `npm test`.
+Run `npm run models`. The Model library opens with **Add a model** and **Edit** buttons. The editor checks the formula, shows the clearance it gives next to the published formula, and saves the files. Then review the change in Git, run `npm test` and publish a new build.
 
-Some tests compare each model with the R version. While `app/` exists, make the same change in `app/models/model-registry.json`, then regenerate the reference from the repository root with `Rscript --vanilla web/tests/reference/generate.R`. Once the R app is gone, replace the reference values of a changed model with independently verified ones.
+- The editor only exists on your computer. The published site is static, so visitors cannot change anything.
+- While the R app exists, the same change is written to `app/models/`.
+- For a new drug, also run `npm run update-eucast`.
+
+The comparison with R uses a copy of the registry in `tests/reference/`, so correcting a model does not affect it.
 
 ## Calculation
 

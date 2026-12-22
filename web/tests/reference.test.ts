@@ -1,11 +1,15 @@
-/** Compares the TypeScript logic with results computed by the original R code. */
+/**
+ * Compares the TypeScript logic with results computed by the original R code.
+ * Uses the registry as it was at that time, so correcting a model breaks nothing here.
+ */
 import { describe, expect, it } from "vitest";
 import eucastJson from "../src/data/eucast-mic.json" with { type: "json" };
 import { deriveBiological, type Patient } from "../src/logic/biological.ts";
 import type { EucastData } from "../src/logic/eucast.ts";
 import { normalCdf, normalQuantile, round } from "../src/logic/math.ts";
-import { registry, resolveParameters } from "../src/logic/registry.ts";
+import { resolveParameters } from "../src/logic/model.ts";
 import { buildMicGrid, cfrByDose, cssPercentile } from "../src/logic/simulation.ts";
+import registry from "./reference/model-registry.json" with { type: "json" };
 import reference from "./reference/reference.json" with { type: "json" };
 
 const eucast: EucastData = eucastJson;

@@ -1,4 +1,4 @@
-type Child = Node | string | null | undefined | false;
+export type Child = Node | string | null | undefined | false;
 type Props = Record<string, string | number | boolean | EventListener | null | undefined>;
 
 /** Create an element. `on*` props are listeners; text children are always escaped. */
@@ -17,8 +17,8 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 
 const icons = import.meta.glob<string>(
   [
-    "/node_modules/@fortawesome/fontawesome-free/svgs/solid/{vial,chart-area,user-injured,filter,chart-line,book-medical,circle-info,envelope,triangle-exclamation}.svg",
-    "/node_modules/@fortawesome/fontawesome-free/svgs/brands/{github,orcid}.svg",
+    "/node_modules/@fortawesome/fontawesome-free/svgs/solid/{triangle-exclamation,flask,arrow-right,pen,plus,arrow-down}.svg",
+    "/node_modules/@fortawesome/fontawesome-free/svgs/brands/orcid.svg",
   ],
   { eager: true, query: "?raw", import: "default" },
 );
@@ -30,29 +30,22 @@ export function icon(name: string): HTMLElement {
   return element;
 }
 
-export function card(iconName: string, title: string, className: string, ...children: Child[]): HTMLElement {
-  return h("section", { class: `icu-card ${className}` },
-    h("h2", { class: "card-header" }, icon(iconName), title),
-    h("div", { class: "card-body" }, ...children));
-}
-
 export interface Tab {
   label: string;
   content: HTMLElement;
-  onShow?: () => void;
 }
 
 let tabGroups = 0;
 
-/** Accessible tab list (arrow keys move between tabs). */
-export function tabs(label: string, items: Tab[], className = ""): HTMLElement {
+/** Accessible tab list (arrow keys move between tabs). `onShow` receives the index of the new tab. */
+export function tabs(label: string, items: Tab[], onShow?: (index: number) => void): HTMLElement {
   const group = `tabs-${++tabGroups}`;
   const buttons = items.map((item, index) =>
     h("button", {
-      type: "button", role: "tab", id: `${group}-${index}`, "aria-controls": `${group}-panel-${index}`, class: "nav-link",
+      type: "button", role: "tab", id: `${group}-${index}`, "aria-controls": `${group}-panel-${index}`,
       onClick: () => select(index),
       onKeydown: ((event: KeyboardEvent) => {
-        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
         if (!step) return;
         event.preventDefault();
         const next = (index + step + items.length) % items.length;
@@ -63,22 +56,24 @@ export function tabs(label: string, items: Tab[], className = ""): HTMLElement {
   const panels = items.map((item, index) =>
     h("div", { role: "tabpanel", id: `${group}-panel-${index}`, "aria-labelledby": `${group}-${index}` }, item.content));
 
-  function select(selected: number): void {
+  function mark(selected: number): void {
     buttons.forEach((button, index) => {
-      button.classList.toggle("active", index === selected);
       button.setAttribute("aria-selected", String(index === selected));
       button.tabIndex = index === selected ? 0 : -1;
       panels[index]!.hidden = index !== selected;
     });
-    items[selected]!.onShow?.();
   }
-  select(0);
-  return h("div", { class: `tab-group ${className}` },
-    h("div", { role: "tablist", "aria-label": label, class: "nav-tabs" }, ...buttons),
-    h("div", { class: "tab-content" }, ...panels));
+  function select(selected: number): void {
+    mark(selected);
+    onShow?.(selected);
+  }
+  mark(0);
+  return h("div", {}, h("div", { role: "tablist", "aria-label": label, class: "tablist" }, ...buttons), ...panels);
 }
 
-export interface Field<T extends HTMLElement> {
+type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+export interface Field<T extends Control = Control> {
   element: HTMLElement;
   input: T;
   label: HTMLLabelElement;
@@ -87,14 +82,20 @@ export interface Field<T extends HTMLElement> {
 
 let fieldCount = 0;
 
-function field<T extends HTMLElement>(labelText: string, input: T): Field<T> {
+/** A labelled control, with an optional unit (text or select) after it and a hint below. */
+export function field<T extends Control>(
+  labelText: string, input: T, { unit, hint }: { unit?: Child; hint?: Child } = {},
+): Field<T> {
   const id = `field-${++fieldCount}`;
   input.id = id;
-  input.setAttribute("aria-describedby", `${id}-error`);
+  input.classList.add("control");
+  input.setAttribute("aria-describedby", `${id}-note`);
   const label = h("label", { for: id }, labelText);
-  const error = h("div", { class: "field-error", id: `${id}-error` });
+  const error = h("span", { class: "field-error" });
   return {
-    element: h("div", { class: "field" }, label, input, error),
+    element: h("div", { class: "field" }, label,
+      unit ? h("div", { class: "with-unit" }, input, unit instanceof Node ? unit : h("span", { class: "unit" }, unit)) : input,
+      h("div", { class: "field-note", id: `${id}-note` }, error, hint)),
     input,
     label,
     setError(message) {
@@ -104,28 +105,39 @@ function field<T extends HTMLElement>(labelText: string, input: T): Field<T> {
   };
 }
 
-export const numberField = (
-  label: string, value: number | null, limits: { min: number; max?: number; step?: number | "any" },
-): Field<HTMLInputElement> =>
-  field(label, h("input", { type: "number", class: "form-control", value, ...limits }));
+export const numberInput = (limits: { min?: number; max?: number; step?: number | "any"; value?: number } = {}) =>
+  h("input", { type: "number", inputmode: "decimal", step: "any", autocomplete: "off", ...limits });
+
+/** Number in a field, or null when it is empty or not a number. */
+export const readNumber = (input: HTMLInputElement): number | null =>
+  Number.isNaN(input.valueAsNumber) ? null : input.valueAsNumber;
 
 export type Option = readonly [value: string, label: string];
 
-export function setOptions(select: HTMLSelectElement, options: readonly Option[], selected?: string): void {
-  select.replaceChildren(...options.map(([value, label]) => h("option", { value }, label)));
-  if (selected !== undefined && options.some(([value]) => value === selected)) select.value = selected;
+const optionElements = (options: readonly Option[]) => options.map(([value, label]) => h("option", { value }, label));
+
+export function select(options: readonly Option[], selected?: string): HTMLSelectElement {
+  const element = h("select", {}, ...optionElements(options));
+  if (selected !== undefined) element.value = selected;
+  return element;
 }
 
-export function selectField(label: string, options: readonly Option[], selected?: string): Field<HTMLSelectElement> {
-  const select = h("select", { class: "form-control" });
-  setOptions(select, options, selected);
-  return field(label, select);
+/** Replace the options, keeping the current choice when it still exists. */
+export function setOptions(element: HTMLSelectElement, options: readonly Option[], groups: [string, readonly Option[]][] = []): void {
+  const current = element.value;
+  element.replaceChildren(
+    ...optionElements(options), ...groups.map(([label, items]) => h("optgroup", { label }, ...optionElements(items))));
+  element.value = current;
+  if (element.selectedIndex < 0) element.selectedIndex = 0;
 }
 
-export function checkbox(label: string, checked: boolean): { element: HTMLElement; input: HTMLInputElement } {
+export function checkbox(label: string, checked = false): { element: HTMLElement; input: HTMLInputElement } {
   const input = h("input", { type: "checkbox", checked });
   return { element: h("label", { class: "checkbox" }, input, label), input };
 }
 
 export const externalLink = (href: string, ...children: Child[]): HTMLElement =>
   h("a", { href, target: "_blank", rel: "noopener noreferrer" }, ...children);
+
+export const caution = (title: string, text: string): HTMLElement =>
+  h("div", { class: "caution" }, icon("triangle-exclamation"), h("div", {}, h("strong", {}, title), h("p", {}, text)));

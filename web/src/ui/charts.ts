@@ -1,6 +1,12 @@
-import type { Config, Data, Layout, LayoutAxis, PlotlyHTMLElement } from "plotly.js-basic-dist-min";
-import { cssPercentile, type CfrPoint, type Exposure } from "../logic/simulation.ts";
-import { formatNumber } from "./format.ts";
+import type { Config, Data, Layout, LayoutAxis } from "plotly.js-basic-dist-min";
+import type { Assessment, DoseRow } from "../logic/assessment.ts";
+import { cssPercentile, type CfrPoint } from "../logic/simulation.ts";
+import { formatNumber, formatPercent, formatShort, ordinal } from "./format.ts";
+
+export interface Figure {
+  data: Data[];
+  layout: Partial<Layout>;
+}
 
 // Plotly is large: load it with the first chart instead of blocking the page.
 const plotly = () => import("plotly.js-basic-dist-min").then((module) => module.default);
@@ -8,8 +14,8 @@ const plotly = () => import("plotly.js-basic-dist-min").then((module) => module.
 const INK = "#132238";
 const GRID = "rgba(19, 34, 56, 0.09)";
 const TOXICITY = "#960b0b";
-/** -2 to +2 dose steps, light to dark reversed as in the dose badges. */
-export const DOSE_COLORS = ["#1f8269", "#20846b", "#2db391", "#32c5a0", "#2fe3b6"] as const;
+/** -2 to +2 dose steps */
+const DOSE_COLORS = ["#1f8269", "#20846b", "#2db391", "#32c5a0", "#2fe3b6"] as const;
 
 const CONFIG: Partial<Config> = {
   displaylogo: false,
@@ -18,7 +24,7 @@ const CONFIG: Partial<Config> = {
 };
 
 const axis = (title: string, extra: Partial<LayoutAxis>): Partial<LayoutAxis> => ({
-  title: { text: title }, gridcolor: GRID, linecolor: "rgba(19, 34, 56, 0.3)", showline: true, mirror: true,
+  title: { text: title }, automargin: true, gridcolor: GRID, linecolor: "rgba(19, 34, 56, 0.3)", showline: true, mirror: true,
   zeroline: false, ...extra,
 });
 
@@ -27,8 +33,8 @@ const layout = (extra: Partial<Layout>): Partial<Layout> => ({
   font: { family: "Outfit, sans-serif", size: 14, color: INK },
   paper_bgcolor: "rgba(0,0,0,0)",
   plot_bgcolor: "#ffffff",
-  margin: { l: 70, r: 20, t: 30, b: 60 },
-  legend: { orientation: "h", x: 0, y: -0.2, yanchor: "top", font: { size: 12 } },
+  margin: { l: 60, r: 16, t: 32, b: 50 },
+  legend: { orientation: "h", x: 0, y: -0.22, yanchor: "top", font: { size: 12 } },
   ...extra,
 });
 
@@ -37,117 +43,95 @@ const dashedLine = (y: number, color: string) => ({
   line: { color, width: 1.5, dash: "dash" as const },
 });
 
-export interface PtaInput {
-  /** g/day */
-  dose: number;
-  /** g/day */
-  doseIncrement: number;
-  exposure: Exposure;
-  freeFraction: boolean;
+/** Name of a target line, above its left end where the curves are far away. */
+const targetLabel = (y: number, text: string) => ({
+  xref: "paper" as const, x: 0.01, xanchor: "left" as const, y, yanchor: "bottom" as const, text, showarrow: false,
+  font: { size: 12, color: INK },
+});
+
+export interface ExposureChart {
+  assessment: Assessment;
   /** Proportion of patients below the plotted curve */
   percentile: number;
-  mics: number[];
   ecoff: number | null;
-  /** mg/L, total concentrations */
-  toxicityThreshold: number | null;
+  /** mg/L, on the same scale as the results */
   additionalConcentration: number | null;
 }
 
-export function doseSteps(dose: number, increment: number): number[] {
-  return [-2, -1, 0, 1, 2].map((step) => Number((dose + step * increment).toPrecision(12)));
-}
-
-const stepLabel = (step: number, dose: number): string => {
-  const regimen = `(${formatNumber(dose)} g/day)`;
-  if (step === 0) return `Selected regimen ${regimen}`;
-  const count = Math.abs(step);
-  return `${count} dose step${count > 1 ? "s" : ""} ${step < 0 ? "below" : "above"} selected regimen ${regimen}`;
-};
-
 /** Css/MIC against MIC. Both axes are plotted as log2 values on linear axes. */
-export function ptaFigure(view: "doses" | "interval", input: PtaInput): { data: Data[]; layout: Partial<Layout> } {
-  const { exposure, mics, percentile } = input;
-  const ratioName = input.freeFraction ? "free Css/MIC" : "Css/MIC";
+export function exposureFigure(view: "interval" | "doses", input: ExposureChart): Figure {
+  const { assessment, percentile } = input;
+  const { mics, exposure, selected } = assessment;
+  const ratioName = assessment.isFree ? "free Css/MIC" : "Css/MIC";
   const x = mics.map(Math.log2);
-  const css = (doseG: number, p: number) => cssPercentile(doseG * 1000, exposure, p);
   const ratios = (concentration: number) => mics.map((mic) => concentration / mic);
+  const css = (doseG: number) => cssPercentile(doseG * 1000, exposure, percentile);
+  const percentileName = `${ordinal(Number((percentile * 100).toPrecision(6)))} percentile`;
   const data: Data[] = [];
-  const plottedRatios: number[] = [];
+  const plotted: number[] = [];
 
-  const line = (name: string, concentration: number, style: object, hoverName = name) => {
+  const line = (name: string, concentration: number, style: object) => {
     const values = ratios(concentration);
-    plottedRatios.push(...values);
+    plotted.push(...values);
     data.push({
       type: "scatter", mode: "lines", name, x, y: values.map(Math.log2),
-      text: values.map((value, i) =>
-        `MIC: ${formatNumber(mics[i]!)} mg/L<br>${hoverName}<br>${ratioName} ratio: ${formatNumber(value, 4)}`),
+      text: values.map((value, i) => `${name}<br>MIC: ${formatNumber(mics[i]!)} mg/L<br>${ratioName}: ${formatShort(value)}`),
       hoverinfo: "text", line: { width: 2.5, ...style },
     });
   };
 
-  const doses = doseSteps(input.dose, input.doseIncrement);
-  // Same vertical scale in both views, so that they can be compared.
-  const scaleValues = [
-    ...doses.filter((dose) => dose > 0).flatMap((dose) => ratios(css(dose, percentile))),
-    ...ratios(css(input.dose, 0.025)), ...ratios(css(input.dose, 0.975)),
-  ];
-
   if (view === "doses") {
-    doses.forEach((dose, index) => {
-      if (dose <= 0) return;
-      line(`${formatNumber(dose)} g/day${index === 2 ? " (selected)" : ""}`, css(dose, percentile),
-        { color: DOSE_COLORS[index], width: index === 2 ? 4 : 2 }, stepLabel(index - 2, dose));
-    });
+    for (const { dose, step } of assessment.doses) {
+      line(`${formatNumber(dose)} g/day${step === 0 ? " (selected)" : ""}`, css(dose),
+        { color: DOSE_COLORS[step + 2], width: step === 0 ? 4 : 2 });
+    }
   } else {
-    const low = ratios(css(input.dose, 0.025));
-    const high = ratios(css(input.dose, 0.975));
+    const low = ratios(selected.low);
+    const high = ratios(selected.high);
+    plotted.push(...low, ...high);
     data.push(
       { type: "scatter", mode: "lines", x, y: low.map(Math.log2), line: { width: 0 }, hoverinfo: "skip", showlegend: false },
       {
-        type: "scatter", mode: "lines", name: "95% probability interval", x, y: high.map(Math.log2),
-        fill: "tonexty", fillcolor: "rgba(8, 137, 241, 0.12)", line: { width: 0 },
+        type: "scatter", mode: "lines", name: "95% of patients", x, y: high.map(Math.log2),
+        fill: "tonexty", fillcolor: "rgba(29, 79, 145, 0.13)", line: { width: 0 },
         text: high.map((value, i) =>
-          `MIC: ${formatNumber(mics[i]!)} mg/L<br>95% interval: ${formatNumber(low[i]!, 4)} to ${formatNumber(value, 4)} ${ratioName}`),
+          `95% of patients<br>MIC: ${formatNumber(mics[i]!)} mg/L<br>${ratioName}: ${formatShort(low[i]!)} to ${formatShort(value)}`),
         hoverinfo: "text",
       },
     );
-    line("Median (50th percentile)", css(input.dose, 0.5), { color: "#1d4f91", dash: "dash" });
-    line(`Selected percentile (${formatNumber(percentile * 100)}%)`, css(input.dose, percentile), { color: DOSE_COLORS[2] },
-      stepLabel(0, input.dose));
+    line("Median patient", selected.median, { color: "#1d4f91", dash: "dash" });
+    line(percentileName, css(selected.dose), { color: DOSE_COLORS[2], width: 3 });
   }
 
   if (input.additionalConcentration !== null) {
-    line(`${formatNumber(input.additionalConcentration)} mg/L`, input.additionalConcentration * exposure.multiplier,
-      { color: "#f2a65a", dash: "dot" }, "Additional concentration threshold");
+    line(`${formatNumber(input.additionalConcentration)} mg/L`, input.additionalConcentration, { color: "#b86614", dash: "dot" });
   }
 
   let xLow = x[0]!;
   let xHigh = x.at(-1)!;
-  if (input.toxicityThreshold !== null) {
-    const threshold = input.toxicityThreshold * exposure.multiplier;
-    plottedRatios.push(threshold);
+  const threshold = assessment.toxicityThreshold;
+  if (threshold !== null) {
+    plotted.push(threshold);
     xLow = Math.min(xLow, 0);
     xHigh = Math.max(xHigh, 0);
     data.push({
-      type: "scatter", mode: "markers", name: "Toxicity threshold (read at MIC = 1)", x: [0], y: [Math.log2(threshold)],
+      type: "scatter", mode: "markers", name: "Toxicity threshold (at MIC = 1)", x: [0], y: [Math.log2(threshold)],
       marker: { color: TOXICITY, size: 11 }, hoverinfo: "text",
-      text: [`Reference MIC: 1 mg/L<br>Toxicity threshold<br>Threshold concentration: ${formatNumber(threshold)} mg/L`],
+      text: [`Toxicity threshold<br>${formatShort(threshold)} mg/L, drawn at MIC = 1`],
     });
   }
 
-  const allRatios = [...plottedRatios, ...scaleValues];
-  const yLow = Math.log2(Math.min(...allRatios));
-  const yHigh = Math.log2(Math.max(...allRatios));
+  const yLow = Math.log2(Math.min(...plotted));
+  const yHigh = Math.log2(Math.max(...plotted));
+  const tickStep = yHigh - yLow > 10 ? 2 : 1;
   const yTicks: number[] = [];
-  // Every second power of two once the axis gets crowded.
-  const tickStep = yHigh - yLow > 14 ? 2 : 1;
   for (let tick = Math.ceil(yLow / tickStep) * tickStep; tick <= yHigh; tick += tickStep) yTicks.push(tick);
 
   if (input.ecoff !== null) {
     const at = Math.log2(input.ecoff);
     data.push({
       type: "scatter", mode: "lines", name: `ECOFF (${formatNumber(input.ecoff)} mg/L)`, x: [at, at], y: [yLow, yHigh],
-      line: { color: "#000000", width: 2 }, hoverinfo: "name",
+      line: { color: INK, width: 1.5 }, hoverinfo: "name",
     });
   }
 
@@ -155,12 +139,13 @@ export function ptaFigure(view: "doses" | "interval", input: PtaInput): { data: 
     data,
     layout: layout({
       shapes: [dashedLine(0, "#2b94ab"), dashedLine(2, "#0e877b")],
-      xaxis: axis("Minimum inhibitory concentration (MIC, mg/L)", {
+      annotations: [targetLabel(0, "Css = MIC"), targetLabel(2, "Css = 4 × MIC")],
+      xaxis: axis("MIC (mg/L)", {
         range: [xLow - 0.15, xHigh + 0.15], tickmode: "array", tickvals: x, ticktext: mics.map((mic) => formatNumber(mic)),
       }),
-      yaxis: axis(input.freeFraction ? "Free Css/MIC ratio" : "Css/MIC ratio", {
+      yaxis: axis(assessment.isFree ? "Free Css/MIC" : "Css/MIC", {
         range: [yLow - 0.2, yHigh + 0.2], tickmode: "array", tickvals: yTicks,
-        ticktext: yTicks.map((tick) => formatNumber(2 ** tick, 4)),
+        ticktext: yTicks.map((tick) => formatNumber(2 ** tick, tick < 0 ? 3 : 12)),
       }),
     }),
   };
@@ -169,18 +154,29 @@ export function ptaFigure(view: "doses" | "interval", input: PtaInput): { data: 
 /** Same x scale as the R version (pseudo-log), which keeps 0 g on the axis. */
 const pseudoLog = (value: number): number => Math.asinh(value / 2);
 
-export function cfrFigure(points: CfrPoint[]): { data: Data[]; layout: Partial<Layout> } {
+export function cfrFigure(points: CfrPoint[], selected: DoseRow): Figure {
   const x = points.map((point) => pseudoLog(point.doseG));
-  const maxDose = points.at(-1)!.doseG;
+  const maxDose = Math.max(points.at(-1)!.doseG, selected.dose);
   const ticks = [0, 1, 2, 3, 5, 10, 20, 30, 40].filter((dose) => dose <= maxDose);
   const series = (name: string, hoverName: string, color: string, values: number[]): Data => ({
     type: "scatter", mode: "lines", name, x, y: values, line: { color, width: 2.5 }, hoverinfo: "text",
     text: values.map((value, i) =>
-      `Daily dose: ${formatNumber(points[i]!.doseG)} g/day<br>${hoverName}: ${(value * 100).toFixed(1)}%`),
+      `Daily dose: ${formatNumber(points[i]!.doseG)} g/day<br>${hoverName}: ${formatPercent(value)}`),
   });
   const data = [series("CFR", "Cumulative fraction of response", DOSE_COLORS[2], points.map((point) => point.cfr))];
   const toxicity = points.map((point) => point.toxicity).filter((value) => value !== null);
   if (toxicity.length) data.push(series("Toxicity risk", "Toxicity risk", TOXICITY, toxicity));
+  const markers: [number | null, string, string][] = [
+    [selected.cfr, "CFR", DOSE_COLORS[2]], [selected.toxicity, "Toxicity risk", TOXICITY],
+  ];
+  for (const [value, name, color] of markers) {
+    if (value === null) continue;
+    data.push({
+      type: "scatter", mode: "markers", x: [pseudoLog(selected.dose)], y: [value], showlegend: false, hoverinfo: "text",
+      text: [`Selected dose: ${formatNumber(selected.dose)} g/day<br>${name}: ${formatPercent(value)}`],
+      marker: { color, size: 11, line: { color: "#ffffff", width: 2 } },
+    });
+  }
 
   return {
     data,
@@ -188,21 +184,12 @@ export function cfrFigure(points: CfrPoint[]): { data: Data[]; layout: Partial<L
       showlegend: true,
       shapes: [dashedLine(0.1, "#2b94ab"), dashedLine(0.9, "#0e877b")],
       xaxis: axis("Daily dose (g/day)", { tickmode: "array", tickvals: ticks.map(pseudoLog), ticktext: ticks.map(String) }),
-      yaxis: axis("Cumulative fraction of response", { range: [-0.03, 1.03], tickformat: ".0%" }),
+      yaxis: axis("Proportion of patients", { range: [-0.03, 1.03], tickformat: ".0%" }),
     }),
   };
 }
 
-export async function draw(target: HTMLElement, figure: { data: Data[]; layout: Partial<Layout> }): Promise<void> {
+export async function draw(target: HTMLElement, figure: Figure): Promise<void> {
   const Plotly = await plotly();
   await Plotly.react(target, figure.data, figure.layout, CONFIG);
-}
-
-/** Charts drawn in a hidden tab have no size: fit them when the tab is shown. */
-export async function fit(target: HTMLElement): Promise<void> {
-  if ((target as PlotlyHTMLElement).data) (await plotly()).Plots.resize(target);
-}
-
-export async function clear(target: HTMLElement): Promise<void> {
-  if ((target as PlotlyHTMLElement).data) (await plotly()).purge(target);
 }

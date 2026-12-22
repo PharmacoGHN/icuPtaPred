@@ -99,4 +99,6 @@ write_json(
   file.path("web", "tests", "reference", "reference.json"),
   auto_unbox = TRUE, digits = NA, na = "null", null = "null"
 )
+# The tests use this copy, so later corrections of the registry do not affect them.
+file.copy("app/models/model-registry.json", "web/tests/reference/model-registry.json", overwrite = TRUE)
 cat(length(scenarios), "scenarios written\n")

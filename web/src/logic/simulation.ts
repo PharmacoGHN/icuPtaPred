@@ -22,7 +22,8 @@ export interface MicFrequency {
 }
 
 const DEFAULT_MIC_GRID = [0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64];
-const DILUTION_SERIES = [
+/** Standard MIC values (mg/L). */
+export const DILUTION_SERIES = [
   0.001, 0.002, 0.004, 0.008, 0.016, 0.03, 0.06, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024,
 ];
 
