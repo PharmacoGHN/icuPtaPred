@@ -1,0 +1,29 @@
+{
+  "name": "icu-pta-pred",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "update-eucast": "node scripts/update-eucast.ts"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/outfit": "^5.3.1",
+    "@fortawesome/fontawesome-free": "^7.3.1",
+    "katex": "^0.19.1",
+    "plotly.js-basic-dist-min": "^4.3.1"
+  },
+  "devDependencies": {
+    "@types/katex": "^0.16.8",
+    "@types/node": "^26.6.12",
+    "@types/plotly.js-basic-dist-min": "^2.12.4",
+    "node-html-parser": "^9.0.22",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
