@@ -1,4 +1,4 @@
-import changelog from "../data/changelog.html?raw";
+import { currentVersion, releases, type ChangeKind, type Release } from "../data/changelog.ts";
 import { assess } from "../logic/assessment.ts";
 import { deriveBiological } from "../logic/biological.ts";
 import { resolveParameters } from "../logic/model.ts";
@@ -201,8 +201,31 @@ export const howToUsePage = () => docPage(
   ] as const).map(([label, content]) => ({ label, content: pager(...content).element }))).element);
 
 // ---- Changelog -------------------------------------------------------------
-export function changelogPage(): HTMLElement {
-  const history = h("div", { class: "prose" });
-  history.innerHTML = changelog; // Our own file, bundled at build time.
-  return docPage("Changelog", "What changed in each version.", [], h("div", { class: "panel doc-single" }, pager(history).element));
+const CHANGE_KINDS: Record<ChangeKind, [LineIcon, string]> = {
+  models: ["route", "Model changes"], new: ["plus", "New"], improved: ["trend", "Improved"], fixed: ["check", "Fixed"],
+};
+
+/** "2026-06-26" -> "26 June 2026", "2026-06" -> "June 2026" */
+function formatDate(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year!, month! - 1, day ?? 1))
+    .toLocaleDateString("en-GB", { year: "numeric", month: "long", ...(day && { day: "numeric" }), timeZone: "UTC" });
 }
+
+const releaseCard = ({ version, date, title, summary, changes }: Release) =>
+  h("section", { class: "panel doc-card release" },
+    h("div", { class: "release-id" },
+      h("p", { class: "release-version" }, version ?? "Next version"),
+      h("p", { class: "note" }, date ? h("time", { datetime: date }, formatDate(date)) : "Not released yet"),
+      version === currentVersion && h("span", { class: "tag tag--drug" }, "Current version")),
+    h("div", { class: "release-body" },
+      h("h2", {}, title), p(summary),
+      ...(Object.keys(CHANGE_KINDS) as ChangeKind[]).filter((kind) => changes[kind]).map((kind) =>
+        h("div", { class: `change change--${kind}` },
+          h("h3", {}, lineIcon(CHANGE_KINDS[kind][0]), CHANGE_KINDS[kind][1], kind === "models" && h("small", {}, "These change the results")),
+          list(...changes[kind]!.map((text) => [text]))))));
+
+export const changelogPage = () => docPage(
+  "Changelog", "What changed in each version, and which changes affect the results.",
+  [linkButton("#/models", "Browse model library")],
+  pager(...releases.map(releaseCard)).element);

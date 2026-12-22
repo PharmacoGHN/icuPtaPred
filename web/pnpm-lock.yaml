@@ -8,9 +8,6 @@ importers:
 
   .:
     dependencies:
-      '@fontsource/ibm-plex-mono':
-        specifier: ^5.3.2
-        version: 5.3.2
       '@fontsource/outfit':
         specifier: ^5.3.1
         version: 5.3.1
@@ -47,9 +44,6 @@ importers:
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12))
 
 packages:
-
-  '@fontsource/ibm-plex-mono@5.3.2':
-    resolution: {integrity: sha512-FTiS2Eikv25AeMo5qslJhEAV4VWzREQE37VzgXCd3ekccNCGaegEhJdj+rPTvAIxNbshImF1GzOcLFQR9d6T/w==}
 
   '@fontsource/outfit@5.3.1':
     resolution: {integrity: sha512-lawNhYEgHNDe6Bm99TPkCOa/rzVN19NAbU5NlM4wo04xpNBI1tguR2kdlRR0v8AldQbgBPyZN5Z9DequdfbVxA==}
@@ -651,8 +645,6 @@ packages:
     hasBin: true
 
 snapshots:
-
-  '@fontsource/ibm-plex-mono@5.3.2': {}
 
   '@fontsource/outfit@5.3.1': {}
 

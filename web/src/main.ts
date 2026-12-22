@@ -3,12 +3,12 @@ import "@fontsource/outfit/latin-500.css";
 import "@fontsource/outfit/latin-600.css";
 import "@fontsource/outfit/latin-700.css";
 import "./styles.css";
+import { currentVersion } from "./data/changelog.ts";
 import { changelogPage, howToUsePage, overviewPage } from "./ui/documentation.ts";
 import { externalLink, h, icon } from "./ui/dom.ts";
 import { createExplorer } from "./ui/explorer.ts";
 import { createLibrary } from "./ui/library.ts";
 
-const VERSION = "1.1.0.2";
 const REPOSITORY = "https://github.com/PharmacoGHN/icuPtaPred";
 const SUPPORT_EMAIL = "romain.garreau@univ-lyon1.fr";
 
@@ -58,7 +58,7 @@ document.querySelector("#app")!.append(
     menuButton.focus();
   }) as EventListener },
     h("a", { class: "brand", href: "#/" },
-      h("img", { src: "./hex-icuPtaPred.png", alt: "" }), h("span", {}, "ICU PTA Predictor", h("small", {}, `v${VERSION}`))),
+      h("img", { src: "./hex-icuPtaPred.png", alt: "" }), h("span", {}, "ICU PTA Predictor", h("small", {}, `v${currentVersion}`))),
     menuButton, menu),
   h("main", {}, ...pages.map((page) => page.element)),
   h("footer", {},

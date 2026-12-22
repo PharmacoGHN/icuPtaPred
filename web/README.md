@@ -19,7 +19,7 @@ Node.js 22.18 or later is required.
 
 - `src/logic/`: calculations, independent of the interface
 - `src/ui/`: pages and charts
-- `src/data/`: model registry, model documentation, EUCAST data and changelog
+- `src/data/`: model registry, model documentation, EUCAST data and changelog (`changelog.ts`, which also sets the version number)
 - `tests/reference/`: results computed by the original R code, and the script that produced them
 
 ## Add, correct or delete a model
