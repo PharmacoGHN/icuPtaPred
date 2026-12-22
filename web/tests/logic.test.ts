@@ -5,7 +5,7 @@ import {
   bodySurfaceArea, ckdEpi2009, cockcroftGault, deriveBiological, ekfc, mdrd, measuredClearance,
   schwartz, type Patient,
 } from "../src/logic/biological.ts";
-import { documentationFor } from "../src/logic/documentation.ts";
+import { documentationFor, populationItems } from "../src/logic/documentation.ts";
 import { ecoffValue, type EucastData } from "../src/logic/eucast.ts";
 import { evaluateExpression } from "../src/logic/expression.ts";
 import { round } from "../src/logic/math.ts";
@@ -145,4 +145,12 @@ it("MIC data are usable", () => {
 const legacyRegistry = new URL("../../app/models/model-registry.json", import.meta.url);
 it.skipIf(!existsSync(legacyRegistry))("registry is in sync with the R app", () => {
   expect(registry).toEqual(JSON.parse(readFileSync(legacyRegistry, "utf8")));
+});
+
+describe("population of a model", () => {
+  it("is split into items on semicolons, or on commas when there are none", () => {
+    expect(populationItems("Critically ill, ventilated ; Adults\nsepsis.")).toEqual(["Critically ill, ventilated", "Adults", "Sepsis"]);
+    expect(populationItems("Healthy volunteers, and patients with cUTI")).toEqual(["Healthy volunteers", "Patients with cUTI"]);
+    expect(populationItems("")).toEqual([]);
+  });
 });

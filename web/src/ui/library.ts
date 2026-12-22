@@ -1,11 +1,12 @@
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import { documentationFor } from "../logic/documentation.ts";
+import { documentationFor, populationItems } from "../logic/documentation.ts";
 import type { ModelDefinition } from "../logic/model.ts";
 import { defaultModel, DRUGS, findModel, modelsForDrug, registry } from "../logic/registry.ts";
 import { parseVariability } from "../logic/validate.ts";
-import { caution, externalLink, h, icon, type Child } from "./dom.ts";
+import { caution, externalLink, h, type Child } from "./dom.ts";
 import { cautionText, formatNumber, modelName } from "./format.ts";
+import { lineIcon, type LineIcon } from "./line-icons.ts";
 
 export const modelPath = (definition: Pick<ModelDefinition, "drug" | "model">): string =>
   `#/models/${encodeURIComponent(definition.drug)}/${encodeURIComponent(definition.model)}`;
@@ -25,16 +26,17 @@ export function formula(source: string): HTMLElement {
 
 function facts(definition: ModelDefinition): HTMLElement {
   const variability = parseVariability(definition.eta_cl_expr);
-  const rows: [string, string][] = [
-    ["Renal function", definition.renal_formula],
-    ["Variability of clearance", !variability ? definition.eta_cl_expr
+  const rows: [LineIcon, string, string][] = [
+    ["kidneys", "Renal function", definition.renal_formula],
+    ["spread", "Clearance variability", !variability ? definition.eta_cl_expr
       : variability.unit === "cv" ? `${formatNumber(variability.value)}% (CV)` : `${formatNumber(variability.value)} (SD, log scale)`],
-    ["Free fraction", definition.fu === null ? "Not set" : `${formatNumber(definition.fu * 100)}%`],
-    ["Toxicity threshold", definition.toxicity_threshold === null ? "None" : `${formatNumber(definition.toxicity_threshold)} mg/L (total)`],
-    ["Dose steps", `${formatNumber(definition.dose_increment)} g`],
-    ["Highest daily dose", `${formatNumber(definition.max_dose)} g`],
+    ["percent", "Free fraction", definition.fu === null ? "Not set" : `${formatNumber(definition.fu * 100)}%`],
+    ["warning", "Toxicity threshold", definition.toxicity_threshold === null ? "None" : `${formatNumber(definition.toxicity_threshold)} mg/L (total)`],
+    ["pills", "Dose steps", `${formatNumber(definition.dose_increment)} g`],
+    ["calendar", "Highest daily dose", `${formatNumber(definition.max_dose)} g`],
   ];
-  return h("dl", { class: "facts" }, ...rows.map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value))));
+  return h("dl", { class: "facts" }, ...rows.map(([symbol, name, value]) =>
+    h("div", {}, h("dt", {}, name), h("dd", {}, value), lineIcon(symbol))));
 }
 
 function article(definition: ModelDefinition, onUse: () => void, onEdit: (() => void) | null): Child[] {
@@ -44,27 +46,28 @@ function article(definition: ModelDefinition, onUse: () => void, onEdit: (() => 
     ["Results", doc.Abstract_Results], ["Conclusions", doc.Abstract_Conclusions],
   ] as const).filter(([, text]) => text.trim()) : [];
   const source = [doc?.Authors, [doc?.Journal, doc?.Year].filter(Boolean).join(", ")].filter(Boolean).join(" ");
-  const link = doc && (/^https?:\/\//.test(doc.URL) ? externalLink(doc.URL, doc.DOI || "Open the article") : doc.DOI);
-  const text = (title: string, content: string | undefined) =>
-    content?.trim() && h("section", {}, h("h3", {}, title), h("p", { class: "preline" }, content));
+  const link = doc && (/^https?:\/\//.test(doc.URL) ? externalLink(doc.URL, doc.DOI || "Open the article", lineIcon("external")) : doc.DOI);
+  const population = populationItems(doc?.Population_Studied ?? "");
+  const note = doc?.Model_Description.trim();
 
   return [
     h("div", { class: "article-header" },
-      h("div", {}, h("p", { class: "eyebrow" }, definition.drug), h("h2", {}, modelName(definition))),
+      h("div", {}, h("p", { class: "tag tag--drug" }, definition.drug), h("h2", {}, modelName(definition))),
       h("div", { class: "actions" },
-        onEdit && h("button", { type: "button", class: "secondary", onClick: onEdit }, icon("pen"), "Edit"),
-        h("button", { type: "button", class: "primary", onClick: onUse }, "Use this model", icon("arrow-right")))),
-    doc && h("p", { class: "citation" }, h("strong", {}, doc.Title), h("br"), source, link && " · ", link),
+        onEdit && h("button", { type: "button", class: "secondary", onClick: onEdit }, lineIcon("pen"), "Edit"),
+        h("button", { type: "button", class: "primary", onClick: onUse }, "Use this model", lineIcon("arrow")))),
+    doc && h("p", { class: "citation" }, h("strong", {}, doc.Title), h("span", {}, source, link && " • ", link && doc.DOI && "DOI: ", link)),
     definition.is_not_available && caution("Use this model with caution", cautionText(definition)),
-    h("section", {}, h("h3", {}, "Clearance (L/h)"),
+    h("section", {}, h("h3", { class: "with-icon" }, lineIcon("percent"), "Clearance (L/h)"),
       h("div", { class: "formulas" },
         h("div", {}, h("h4", {}, "Published formula"), doc?.Clearance_Formula ? formula(doc.Clearance_Formula) : "Not documented yet."),
-        h("div", {}, h("h4", {}, "Used in the calculations"), h("code", {}, definition.clearance_expr),
-          h("p", { class: "note" }, `renal_value: ${definition.renal_formula}`)))),
-    h("section", {}, h("h3", {}, "Settings"), facts(definition)),
-    text("Population studied", doc?.Population_Studied),
-    text("Description", doc?.Model_Description),
-    abstract.length > 0 && h("details", {}, h("summary", {}, "Abstract"),
+        h("div", {}, h("h4", {}, "Used in calculations"), h("code", {}, definition.clearance_expr),
+          h("p", { class: "note" }, `renal_value: ${definition.renal_formula}`))),
+      note && h("div", { class: "model-note" }, lineIcon("info"), h("p", { class: "preline" }, note))),
+    h("section", {}, h("h3", {}, "Model Settings"), facts(definition)),
+    population.length > 0 && h("section", {}, h("h3", {}, "Population Studied"),
+      h("ul", { class: "chips" }, ...population.map((item) => h("li", {}, item)))),
+    abstract.length > 0 && h("details", { open: true }, h("summary", {}, "Study Abstract"),
       ...abstract.flatMap(([title, content]) => [h("h4", {}, title), h("p", { class: "preline" }, content)])),
   ];
 }
@@ -103,9 +106,29 @@ export function createLibrary(onUse: (definition: ModelDefinition) => void): Lib
     if (model && window.matchMedia("(max-width: 900px)").matches) content.scrollIntoView();
   }
 
+  const groups = DRUGS.map((drug) => {
+    const items = modelsForDrug(drug).map((definition) => ({
+      element: h("li", {}, links.get(definition)!),
+      text: `${drug} ${modelName(definition)} ${documentationFor(drug, definition.model)?.Title ?? ""}`.toLowerCase(),
+    }));
+    return { items, element: h("section", {}, h("h3", {}, drug), h("ul", {}, ...items.map((item) => item.element))) };
+  });
+  const noMatch = h("p", { class: "note", role: "status" });
+  const search = h("input", { type: "search", class: "control", placeholder: "Search models...", "aria-label": "Search models", onInput: () => {
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const group of groups) {
+      for (const item of group.items) item.element.hidden = !words.every((word) => item.text.includes(word));
+      group.element.hidden = group.items.every((item) => item.element.hidden);
+    }
+    noMatch.textContent = groups.every((group) => group.element.hidden) ? "No model found." : "";
+  } });
+
   const list = h("nav", { class: "panel model-list", "aria-label": "Models" },
-    edit && h("button", { type: "button", class: "secondary", onClick: () => void edit(null) }, icon("plus"), "Add a model"),
-    ...DRUGS.flatMap((drug) => [h("h3", {}, drug), h("ul", {}, ...modelsForDrug(drug).map((definition) => h("li", {}, links.get(definition)!)))]));
+    h("div", { class: "model-tools" },
+      h("div", { class: "search" }, lineIcon("search"), search),
+      edit && h("button", { type: "button", class: "secondary", onClick: () => void edit(null) }, lineIcon("plus"), "Add a model"),
+      noMatch),
+    ...groups.map((group) => group.element));
 
   return { element: h("div", { class: "library" }, list, content), show };
 }
